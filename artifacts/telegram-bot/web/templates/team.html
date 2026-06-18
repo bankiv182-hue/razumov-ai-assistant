@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Команда · AI Assistant{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl">
+  <div class="mb-6">
+    <h1 class="text-3xl font-bold tracking-tight">Команда</h1>
+    <p class="text-slate-500 mt-1 text-[15px]" id="ws-subtitle">Управление участниками рабочего пространства.</p>
+  </div>
+
+  <!-- Permission banner shown when user lacks invite rights -->
+  <div id="ro-banner" class="card p-4 mb-5 hidden">
+    <div class="text-sm text-slate-600">У вас нет прав приглашать участников. Свяжитесь с владельцем пространства.</div>
+  </div>
+
+  <!-- Invite form -->
+  <div id="invite-card" class="card p-5 mb-6 hidden">
+    <div class="section-label mb-3">Пригласить</div>
+    <form id="invite-form" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div class="md:col-span-4">
+        <label class="block text-[12px] text-slate-500 mb-1">Email</label>
+        <input class="input" name="email" type="email" placeholder="name@company.com" />
+      </div>
+      <div class="md:col-span-3">
+        <label class="block text-[12px] text-slate-500 mb-1">Telegram ID</label>
+        <input class="input" name="telegram_id" inputmode="numeric" placeholder="123456789" />
+      </div>
+      <div class="md:col-span-3">
+        <label class="block text-[12px] text-slate-500 mb-1">Роль</label>
+        <select class="input" name="role">
+          <option value="assistant">Ассистент</option>
+          <option value="member">Участник</option>
+          <option value="viewer">Наблюдатель</option>
+        </select>
+      </div>
+      <div class="md:col-span-2">
+        <button class="btn btn-primary w-full" type="submit">Отправить</button>
+      </div>
+    </form>
+    <div id="invite-error" class="text-[13px] text-red-500 mt-2 hidden"></div>
+    <div id="invite-success" class="text-[13px] text-green-600 mt-2 hidden"></div>
+  </div>
+
+  <!-- Pending invitations -->
+  <div id="invites-card" class="card p-5 mb-6 hidden">
+    <div class="section-label mb-3">Ожидают подтверждения</div>
+    <div id="invites-list" class="space-y-2"></div>
+  </div>
+
+  <!-- Members -->
+  <div class="card p-5">
+    <div class="section-label mb-3">Участники</div>
+    <div id="members-list" class="space-y-2">
+      <div class="skeleton h-12"></div>
+      <div class="skeleton h-12"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const ROLE_OPTIONS = [
+  { v: "owner",     l: "Владелец" },
+  { v: "assistant", l: "Ассистент" },
+  { v: "member",    l: "Участник" },
+  { v: "viewer",    l: "Наблюдатель" },
+];
+
+let me = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  if (!res.ok) {
+    let detail = "Ошибка";
+    try { const j = await res.json(); detail = j.detail || detail; } catch {}
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+function escapeHtml(s) {
+  return (s || "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]);
+}
+
+function roleSelect(currentRole, isOwner, disabled) {
+  if (disabled) {
+    return `<span class="badge badge-done">${escapeHtml(roleLabel(currentRole))}</span>`;
+  }
+  const opts = ROLE_OPTIONS.map(o => {
+    if (o.v === "owner" && !isOwner) return "";
+    return `<option value="${o.v}" ${o.v === currentRole ? "selected" : ""}>${o.l}</option>`;
+  }).join("");
+  return `<select class="input !py-1.5 !px-2 !text-[13px] w-36">${opts}</select>`;
+}
+
+function roleLabel(r) {
+  const o = ROLE_OPTIONS.find(x => x.v === r);
+  return o ? o.l : r;
+}
+
+async function loadAll() {
+  me = await api("/api/me");
+  document.getElementById("ws-subtitle").textContent =
+    `${me.workspace.name} · ваша роль: ${me.role_label}`;
+
+  const canInvite = me.permissions.includes("workspace.invite");
+  document.getElementById("invite-card").classList.toggle("hidden", !canInvite);
+  document.getElementById("invites-card").classList.toggle("hidden", !canInvite);
+  document.getElementById("ro-banner").classList.toggle("hidden", canInvite);
+
+  await Promise.all([loadMembers(), canInvite ? loadInvites() : Promise.resolve()]);
+}
+
+async function loadMembers() {
+  const list = document.getElementById("members-list");
+  try {
+    const items = await api("/api/workspaces/current/members");
+    if (!items.length) { list.innerHTML = '<div class="text-slate-500 text-sm">Нет участников.</div>'; return; }
+    const canChangeRole = me.permissions.includes("workspace.change_role");
+    const canRemove     = me.permissions.includes("workspace.remove_member");
+    list.innerHTML = items.map(m => {
+      const isOwner = m.role === "owner";
+      const isMe = m.user_id === me.user.id;
+      return `
+        <div class="ios-row" data-mid="${m.id}" data-uid="${m.user_id}" data-role="${m.role}">
+          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white font-semibold"
+               style="background: linear-gradient(135deg, #007AFF, #5856D6);">
+            ${escapeHtml((m.display_name || m.first_name || "U")[0].toUpperCase())}
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold text-[14px] text-slate-900 truncate">
+              ${escapeHtml(m.display_name || m.first_name || "Пользователь")}
+              ${isMe ? '<span class="text-[11px] text-slate-400 font-normal">· вы</span>' : ""}
+            </div>
+            <div class="text-[12px] text-slate-500 truncate">
+              ${m.email ? escapeHtml(m.email) + " · " : ""}TG: ${m.telegram_id || "—"}
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            ${canChangeRole && !isOwner && !isMe
+              ? roleSelect(m.role, false, false)
+              : `<span class="badge badge-done">${escapeHtml(roleLabel(m.role))}</span>`}
+            ${canRemove && !isOwner && !isMe
+              ? `<button class="btn btn-danger btn-sm js-remove">Удалить</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+    list.querySelectorAll(".ios-row").forEach(row => {
+      const mid = row.dataset.mid;
+      const sel = row.querySelector("select");
+      if (sel) sel.addEventListener("change", async (e) => {
+        try {
+          await api(`/api/workspaces/current/members/${mid}`, {
+            method: "PATCH", body: JSON.stringify({ role: e.target.value })
+          });
+        } catch (err) { alert("Не удалось изменить роль: " + err.message); loadMembers(); }
+      });
+      const rm = row.querySelector(".js-remove");
+      if (rm) rm.addEventListener("click", async () => {
+        if (!confirm("Удалить участника из пространства?")) return;
+        try {
+          await api(`/api/workspaces/current/members/${mid}`, { method: "DELETE" });
+          loadMembers();
+        } catch (err) { alert(err.message); }
+      });
+    });
+  } catch (e) {
+    list.innerHTML = `<div class="text-red-500 text-sm">${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function loadInvites() {
+  const list = document.getElementById("invites-list");
+  try {
+    const items = await api("/api/workspaces/current/invitations?only_pending=true");
+    if (!items.length) { list.innerHTML = '<div class="text-slate-500 text-sm">Нет ожидающих приглашений.</div>'; return; }
+    list.innerHTML = items.map(i => `
+      <div class="ios-row" data-iid="${i.id}">
+        <div class="flex-1 min-w-0">
+          <div class="font-semibold text-[14px]">${escapeHtml(i.email || (i.telegram_id ? "TG:" + i.telegram_id : i.phone || "—"))}</div>
+          <div class="text-[12px] text-slate-500">${escapeHtml(i.role_label)} · token: <code class="text-[11px]">${escapeHtml(i.token)}</code></div>
+        </div>
+        <button class="btn btn-ghost btn-sm js-copy">Скопировать</button>
+        <button class="btn btn-danger btn-sm js-revoke">Отозвать</button>
+      </div>
+    `).join("");
+    list.querySelectorAll(".ios-row").forEach(row => {
+      const iid = row.dataset.iid;
+      row.querySelector(".js-copy").addEventListener("click", () => {
+        const token = row.querySelector("code").textContent;
+        navigator.clipboard.writeText(token).then(() => {
+          const b = row.querySelector(".js-copy"); b.textContent = "Скопировано"; setTimeout(() => b.textContent = "Скопировать", 1500);
+        });
+      });
+      row.querySelector(".js-revoke").addEventListener("click", async () => {
+        if (!confirm("Отозвать приглашение?")) return;
+        try {
+          await api(`/api/workspaces/current/invitations/${iid}`, { method: "DELETE" });
+          loadInvites();
+        } catch (e) { alert(e.message); }
+      });
+    });
+  } catch (e) {
+    list.innerHTML = `<div class="text-red-500 text-sm">${escapeHtml(e.message)}</div>`;
+  }
+}
+
+document.getElementById("invite-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const payload = {
+    email: fd.get("email") || null,
+    telegram_id: fd.get("telegram_id") || null,
+    role: fd.get("role") || "assistant",
+  };
+  const err = document.getElementById("invite-error");
+  const ok  = document.getElementById("invite-success");
+  err.classList.add("hidden"); ok.classList.add("hidden");
+  try {
+    const inv = await api("/api/workspaces/current/invitations", {
+      method: "POST", body: JSON.stringify(payload),
+    });
+    ok.textContent = `Приглашение создано. Токен: ${inv.token}`;
+    ok.classList.remove("hidden");
+    e.target.reset();
+    loadInvites();
+  } catch (e2) {
+    err.textContent = e2.message;
+    err.classList.remove("hidden");
+  }
+});
+
+loadAll();
+</script>
+{% endblock %}

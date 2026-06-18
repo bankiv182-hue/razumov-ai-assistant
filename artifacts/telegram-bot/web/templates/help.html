@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block title %}Инструкция · AI Assistant{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl">
+  <div class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight">Инструкция</h1>
+    <p class="text-slate-500 mt-1 text-[15px]">
+      Полное руководство по дашборду: разделы, кнопки и типичные сценарии.
+      Наводите курсор на элементы интерфейса — у большинства из них есть короткая подсказка.
+    </p>
+  </div>
+
+  <!-- TOC -->
+  <div class="card p-5 mb-6">
+    <div class="section-label mb-3">Содержание</div>
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-2 text-[14px]">
+      <a class="text-blue-600 hover:underline" href="#start">С чего начать</a>
+      <a class="text-blue-600 hover:underline" href="#dashboard">Дашборд</a>
+      <a class="text-blue-600 hover:underline" href="#tasks">Задачи</a>
+      <a class="text-blue-600 hover:underline" href="#calendar">Календарь</a>
+      <a class="text-blue-600 hover:underline" href="#habits">Привычки</a>
+      <a class="text-blue-600 hover:underline" href="#analytics">Аналитика</a>
+      <a class="text-blue-600 hover:underline" href="#strategy">Стратегия</a>
+      <a class="text-blue-600 hover:underline" href="#inbox">Входящие</a>
+      <a class="text-blue-600 hover:underline" href="#review">На подтверждение</a>
+      <a class="text-blue-600 hover:underline" href="#senders">Отправители</a>
+      <a class="text-blue-600 hover:underline" href="#insights">Инсайты</a>
+      <a class="text-blue-600 hover:underline" href="#notes">Заметки</a>
+      <a class="text-blue-600 hover:underline" href="#integrations">Интеграции</a>
+      <a class="text-blue-600 hover:underline" href="#whatsapp">WhatsApp Business</a>
+      <a class="text-blue-600 hover:underline" href="#team">Команда и роли</a>
+      <a class="text-blue-600 hover:underline" href="#bot">Команды бота</a>
+      <a class="text-blue-600 hover:underline" href="#privacy">Приватность</a>
+    </div>
+  </div>
+
+  <!-- Sections -->
+  <section id="start" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">С чего начать</h2>
+    <ol class="list-decimal pl-5 space-y-1.5 text-[15px] text-slate-700">
+      <li>Откройте бот в Telegram, отправьте <code>/start</code>, затем <code>/web</code> для получения одноразового кода входа в дашборд.</li>
+      <li>Войдите в дашборд по своему Telegram&nbsp;ID и коду из бота.</li>
+      <li>Подключите интеграции (раздел <a class="text-blue-600 hover:underline" href="{{ bp }}/integrations">Интеграции</a>) — Gmail, Yandex, Google Calendar.</li>
+      <li>Добавьте первую задачу на <a class="text-blue-600 hover:underline" href="{{ bp }}/tasks">Задачи</a> или продиктуйте её боту голосом / текстом.</li>
+      <li>Пригласите ассистента в разделе <a class="text-blue-600 hover:underline" href="{{ bp }}/team">Команда</a>, если хотите делегировать обработку.</li>
+    </ol>
+  </section>
+
+  <section id="dashboard" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Дашборд</h2>
+    <p class="text-slate-700 text-[15px] mb-3">Сводка дня в одном экране.</p>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><b>Фокус-задача</b> — задача с самым высоким приоритетом и ближайшим сроком.</li>
+      <li><b>Просрочки</b> — задачи с прошедшим дедлайном; нажмите, чтобы перенести.</li>
+      <li><b>Высокий приоритет</b> — до десяти задач со статусом «urgent» или «high».</li>
+      <li><b>Привычки</b> — отметить выполнение можно одним кликом.</li>
+      <li><b>AI-рекомендация</b> — короткий совет директора AI на основе вашей загрузки.</li>
+    </ul>
+  </section>
+
+  <section id="tasks" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Задачи</h2>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><b>Добавить задачу</b> — кнопка вверху страницы. Включите «AI&nbsp;parse», чтобы бот сам определил приоритет, категорию и срок из текста.</li>
+      <li><b>Чек-бокс</b> в строке — отметить задачу выполненной (счётчик серии повышается).</li>
+      <li><b>Карандаш</b> — редактирование заголовка, описания, дедлайна, исполнителя.</li>
+      <li><b>Корзина</b> — удаление задачи без возможности восстановления.</li>
+      <li><b>Бейдж приоритета</b>: 🟥 urgent, 🟧 high, 🟨 medium, 🟩 low.</li>
+      <li><b>Срок</b> — если установлен, бот пришлёт напоминание за 30 минут до дедлайна.</li>
+    </ul>
+  </section>
+
+  <section id="calendar" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Календарь</h2>
+    <p class="text-slate-700 text-[15px]">Задачи отображаются на временной шкале по выбранному периоду (день / неделя). Цвет блока соответствует приоритету. Клик по задаче открывает её карточку.</p>
+  </section>
+
+  <section id="habits" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Привычки</h2>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><b>Добавить привычку</b> — задайте имя, частоту (ежедневно / по дням недели).</li>
+      <li><b>Отметить</b> — одно нажатие на сегодняшний день увеличит серию (streak).</li>
+      <li><b>Лучшая серия</b> — рекорд непрерывных дней.</li>
+      <li><b>За 30 дней</b> — сколько раз привычка была выполнена за последний месяц.</li>
+    </ul>
+  </section>
+
+  <section id="analytics" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Аналитика</h2>
+    <p class="text-slate-700 text-[15px]">Графики:</p>
+    <ul class="space-y-1.5 text-[14px] text-slate-700 mt-2">
+      <li><b>Хронология 14 дней</b> — выполненные задачи по дням.</li>
+      <li><b>По категориям</b> — где вы тратите больше всего внимания.</li>
+      <li><b>По приоритетам</b> — сколько задач каждого уровня.</li>
+      <li><b>Серии привычек</b> — текущие и лучшие streak'и.</li>
+    </ul>
+  </section>
+
+  <section id="strategy" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Стратегия</h2>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><b>Стратегия на неделю</b> — AI группирует ваши задачи по темам и предлагает порядок.</li>
+      <li><b>План на сегодня</b> — короткий пошаговый план на ближайшие часы.</li>
+      <li>Кнопка <b>«Обновить»</b> запускает новый запрос к AI с актуальными данными.</li>
+    </ul>
+  </section>
+
+  <section id="inbox" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Входящие</h2>
+    <p class="text-slate-700 text-[15px]">Сюда стекаются письма и события из всех подключённых интеграций. AI помечает важные отправители и предлагает действия.</p>
+    <ul class="space-y-1.5 text-[14px] text-slate-700 mt-2">
+      <li><b>Бейдж источника</b> (Gmail / Yandex / GCal) — откуда пришло сообщение.</li>
+      <li><b>Превью</b> — первые строки и тема.</li>
+      <li><b>«В задачи»</b> — создать AI-предложение, появится в разделе «На подтверждение».</li>
+    </ul>
+  </section>
+
+  <section id="review" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">На подтверждение</h2>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><b>Подтвердить</b> — создаст задачу с предложенными AI параметрами.</li>
+      <li><b>Отклонить</b> — пометит предложение как ненужное (источник запоминается).</li>
+      <li><b>Объяснение AI</b> — почему именно это предложено.</li>
+      <li><b>Уверенность</b> — оценка модели от 0 до 1, чем выше, тем надёжнее.</li>
+    </ul>
+  </section>
+
+  <section id="senders" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Отправители</h2>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><b>Important</b> — сообщения с этих адресов всегда поднимаются в приоритет.</li>
+      <li><b>Ignored</b> — сообщения скрываются и не рождают AI-предложений.</li>
+      <li><b>Удалить</b> — снять правило с адреса.</li>
+    </ul>
+  </section>
+
+  <section id="insights" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Инсайты</h2>
+    <p class="text-slate-700 text-[15px]">Календарные сводки на 14 дней вперёд: что предстоит, к чему подготовиться, какие задачи AI рекомендует поставить заранее.</p>
+  </section>
+
+  <section id="notes" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Заметки</h2>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><b>Новая заметка</b> — введите текст; AI автоматически выделит summary, ключевые пункты, теги и список действий.</li>
+      <li><b>Поиск</b> — семантический: по смыслу, а не только по словам.</li>
+      <li><b>Бейдж «Важно»</b> — выделяет заметку и поднимает в выдаче.</li>
+      <li><b>Бейдж «Action»</b> — заметка содержит задачи, которые можно превратить в реальные.</li>
+      <li>По умолчанию заметки <b>приватные</b> — ассистенты их не видят, пока вы не измените видимость.</li>
+    </ul>
+  </section>
+
+  <section id="integrations" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Интеграции</h2>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><b>Gmail / Google Calendar</b> — нужны <code>client_id</code>, <code>client_secret</code> и <code>refresh_token</code>. Подробная инструкция по получению — в боте по команде <code>/help_integrations</code>.</li>
+      <li><b>Yandex</b> — логин и пароль приложения (создаётся в настройках Яндекс ID).</li>
+      <li><b>Sync</b> — кнопка ручной синхронизации; обычно не нужна, фоновый sync идёт каждые 10 минут.</li>
+      <li><b>Удалить</b> — отключает интеграцию и стирает зашифрованные креды.</li>
+    </ul>
+  </section>
+
+  <section id="whatsapp" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Подключение WhatsApp Business</h2>
+    <p class="text-slate-700 text-[15px] mb-3">
+      Ассистент принимает входящие сообщения из <b>WhatsApp Business Cloud API</b>
+      (официальный API от Meta). Сообщения автоматически попадают во «Входящие»
+      и могут стать задачами через AI-предложения. Для подключения вы один раз
+      настраиваете webhook у Meta и указываете токен подтверждения у нас.
+    </p>
+
+    <div class="text-[14px] text-slate-700">
+      <b>Что понадобится</b>
+      <ul class="list-disc pl-5 space-y-1 mt-1">
+        <li>Аккаунт <a class="text-blue-600 hover:underline" href="https://business.facebook.com/" target="_blank" rel="noopener">Meta Business</a> (бесплатный) и аккаунт <a class="text-blue-600 hover:underline" href="https://developers.facebook.com/" target="_blank" rel="noopener">Meta for Developers</a>.</li>
+        <li>Подтверждённый бизнес-номер телефона, который ещё не используется в обычном WhatsApp.</li>
+        <li>Публично доступный адрес дашборда (HTTPS) — наш сервер уже отвечает на него.</li>
+      </ul>
+    </div>
+
+    <div class="mt-4 text-[14px] text-slate-700">
+      <b>Шаг 1. Создайте приложение в Meta for Developers</b>
+      <ol class="list-decimal pl-5 space-y-1 mt-1">
+        <li>Откройте <a class="text-blue-600 hover:underline" href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> → «Создать приложение».</li>
+        <li>Тип приложения — <b>Business</b>. Привяжите его к своему Meta Business Account.</li>
+        <li>На экране «Добавить продукты» выберите <b>WhatsApp</b> → «Настроить».</li>
+        <li>Меta предоставит тестовый номер и временный access&nbsp;token (живёт 24 часа). Этого хватит для проверки. Для постоянной работы добавьте свой номер и сгенерируйте <b>System User Token</b> с правом <code>whatsapp_business_messaging</code>.</li>
+      </ol>
+    </div>
+
+    <div class="mt-4 text-[14px] text-slate-700">
+      <b>Шаг 2. Задайте секрет на нашей стороне</b>
+      <ol class="list-decimal pl-5 space-y-1 mt-1">
+        <li>Придумайте любую длинную случайную строку — это будет <b>verify token</b> (например, сгенерируйте 32 символа).</li>
+        <li>Сохраните его в переменной окружения <code>WHATSAPP_VERIFY_TOKEN</code> (если самостоятельно деплоите) или передайте админу. После изменения секрета сервер нужно перезапустить.</li>
+      </ol>
+    </div>
+
+    <div class="mt-4 text-[14px] text-slate-700">
+      <b>Шаг 3. Настройте webhook в Meta</b>
+      <ol class="list-decimal pl-5 space-y-1 mt-1">
+        <li>В вашем приложении: <b>WhatsApp → Configuration → Webhook → Edit</b>.</li>
+        <li><b>Callback URL</b> — адрес нашего эндпоинта:
+          <div class="mt-1"><code>https://&lt;ваш-домен&gt;/api/whatsapp/webhook</code></div>
+        </li>
+        <li><b>Verify Token</b> — та же строка, что вы задали в <code>WHATSAPP_VERIFY_TOKEN</code>.</li>
+        <li>Нажмите <b>Verify and Save</b>. Meta отправит GET-запрос; наш сервер ответит, если токены совпадают.</li>
+        <li>В блоке <b>Webhook fields</b> подпишитесь на поле <code>messages</code> (галочка «Subscribe»). Этого достаточно для приёма входящих.</li>
+      </ol>
+    </div>
+
+    <div class="mt-4 text-[14px] text-slate-700">
+      <b>Шаг 4. Привяжите номер и проверьте</b>
+      <ol class="list-decimal pl-5 space-y-1 mt-1">
+        <li>В разделе <b>WhatsApp → API Setup</b> убедитесь, что номер привязан и его статус — <i>Connected</i>.</li>
+        <li>Из тестовой формы Meta или с любого другого WhatsApp отправьте сообщение на ваш бизнес-номер.</li>
+        <li>В дашборде откройте <a class="text-blue-600 hover:underline" href="{{ bp }}/inbox">Входящие</a> → фильтр <b>WhatsApp</b>. Сообщение должно появиться в течение нескольких секунд.</li>
+        <li>Если бот посчитает сообщение задачей — оно появится в <a class="text-blue-600 hover:underline" href="{{ bp }}/review">«На подтверждение»</a>.</li>
+      </ol>
+    </div>
+
+    <div class="mt-4 text-[14px] text-slate-700">
+      <b>Шаг 5. Перевод в продакшн</b>
+      <ul class="list-disc pl-5 space-y-1 mt-1">
+        <li>В разделе <b>App Review → Permissions</b> запросите <code>whatsapp_business_messaging</code> и <code>whatsapp_business_management</code>.</li>
+        <li>Переведите приложение из <b>Development</b> в <b>Live</b> (переключатель сверху).</li>
+        <li>Создайте долгоживущий System User Token: Meta Business Settings → <b>System Users</b> → «Generate New Token» с теми же правами.</li>
+      </ul>
+    </div>
+
+    <div class="mt-4 text-[14px] text-slate-700">
+      <b>Если что-то не работает</b>
+      <ul class="list-disc pl-5 space-y-1 mt-1">
+        <li><b>Verify failed</b> — токены различаются или сервер не перезапущен после смены <code>WHATSAPP_VERIFY_TOKEN</code>.</li>
+        <li><b>Сообщения не приходят</b> — не подписаны на поле <code>messages</code> или приложение всё ещё в Development и номер отправителя не добавлен в тестовые получатели.</li>
+        <li><b>403 от webhook-а</b> — приложение деактивировано в Meta или истёк access token; сгенерируйте новый.</li>
+        <li><b>Двойные сообщения</b> — у Meta включена доставка с retries, наш сервер дедуплицирует по <code>wamid</code>; проверьте логи, дубликатов в БД быть не должно.</li>
+      </ul>
+    </div>
+
+    <p class="text-[12px] text-slate-500 mt-4">
+      Telegram-токен <b>WhatsApp</b> и временный access&nbsp;token Meta — это разные вещи.
+      Хранить access&nbsp;token у нас не обязательно: для приёма входящих достаточно
+      verify token и подписки на webhook. Отправка сообщений из дашборда пока не поддерживается.
+    </p>
+  </section>
+
+  <section id="team" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Команда и роли</h2>
+    <p class="text-slate-700 text-[15px] mb-3">У каждого пользователя есть личное рабочее пространство. Вы можете пригласить других людей и назначить им одну из ролей.</p>
+    <table class="w-full text-[14px] text-slate-700 border-separate border-spacing-y-1">
+      <thead class="text-left text-[12px] uppercase tracking-wide text-slate-500">
+        <tr><th class="py-1.5 pr-3">Роль</th><th>Что может</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="pr-3 align-top font-semibold">Владелец</td><td>Полный доступ ко всему, включая приватные данные и настройки пространства.</td></tr>
+        <tr><td class="pr-3 align-top font-semibold">Ассистент</td><td>Управление задачами, заметками, AI-предложениями, отправителями. Не видит приватных заметок владельца.</td></tr>
+        <tr><td class="pr-3 align-top font-semibold">Участник</td><td>Создание и редактирование задач/заметок, просмотр аналитики.</td></tr>
+        <tr><td class="pr-3 align-top font-semibold">Наблюдатель</td><td>Только чтение: задачи, заметки, статистика.</td></tr>
+      </tbody>
+    </table>
+    <div class="mt-4 text-[14px] text-slate-700">
+      <b>Как пригласить:</b>
+      <ol class="list-decimal pl-5 space-y-1 mt-1">
+        <li>Откройте раздел <a class="text-blue-600 hover:underline" href="{{ bp }}/team">Команда</a>.</li>
+        <li>Введите email или Telegram&nbsp;ID, выберите роль и нажмите «Отправить».</li>
+        <li>Скопируйте токен приглашения и передайте его получателю.</li>
+        <li>Получатель открывает дашборд, в нашем API-методе <code>/api/invitations/accept</code> отправляет токен (или использует команду в боте — раздел ниже).</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="bot" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Команды бота</h2>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><code>/start</code> — регистрация и приветствие.</li>
+      <li><code>/web</code> — одноразовый код для входа в дашборд.</li>
+      <li><code>/today</code> — краткий план на сегодня.</li>
+      <li><code>/strategy</code> — стратегия на неделю.</li>
+      <li><code>/notes</code> — последние заметки.</li>
+      <li>Просто отправьте текст — бот превратит его в задачу или заметку с помощью AI.</li>
+    </ul>
+  </section>
+
+  <section id="privacy" class="card p-6 mb-5">
+    <h2 class="text-xl font-semibold mb-2">Приватность и видимость</h2>
+    <ul class="space-y-1.5 text-[14px] text-slate-700">
+      <li><b>Приватная запись</b> — видна только автору. По умолчанию для заметок и интеграций.</li>
+      <li><b>Видна пространству</b> — доступна всем активным участникам с подходящей ролью. По умолчанию для задач и AI-предложений.</li>
+      <li>Вы можете изменить видимость каждой записи в её карточке.</li>
+      <li>Все учётные данные интеграций хранятся в зашифрованном виде (Fernet) — даже владельцы базы данных без ключа не смогут их прочитать.</li>
+    </ul>
+  </section>
+
+  <p class="text-center text-[13px] text-slate-400 mt-8">
+    Если что-то непонятно — напишите боту в Telegram, он поможет.
+  </p>
+</div>
+{% endblock %}

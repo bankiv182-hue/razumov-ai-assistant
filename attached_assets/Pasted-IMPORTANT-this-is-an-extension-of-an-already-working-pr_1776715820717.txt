@@ -1,0 +1,384 @@
+IMPORTANT: this is an extension of an already working project, not a new project from scratch.
+
+You must first inspect the current codebase, understand the existing architecture, database models, Telegram bot logic, AI services, analytics, habits, weekly strategy, smart notifications, and web dashboard if already present.
+
+Do NOT rebuild the app from scratch.
+Do NOT replace the current database.
+Do NOT delete existing files unless absolutely necessary.
+Do NOT break current Telegram bot functionality.
+Do NOT erase existing user data.
+
+The current project already includes:
+
+* Telegram bot
+* task management
+* categories
+* priorities
+* deadlines
+* responsible persons
+* AI task parser
+* AI director
+* AI daily planner
+* weekly strategy
+* habits
+* analytics
+* smart notifications
+* SQLite + SQLAlchemy
+* aiogram 3
+* OpenAI API
+* APScheduler
+* possibly a web dashboard / API layer
+
+Your task is to EXTEND the current project with:
+
+1. Gmail message analysis
+2. Yandex Mail message analysis
+3. Google Calendar event analysis
+4. AI suggestion workflow for extracted tasks/events
+5. sender memory rules:
+
+   * important senders
+   * ignored senders
+
+CRITICAL REQUIREMENTS:
+
+1. Preserve existing DB and data.
+2. Extend current models safely without destructive changes.
+3. Reuse current services wherever possible.
+4. New integrations must work on top of the existing project.
+5. Existing Telegram commands and current logic must continue to work.
+6. Do not automatically create all tasks from all emails.
+7. Implement a 3-stage workflow for AI-extracted actions:
+
+   * "suggested_by_ai"
+   * "needs_confirmation"
+   * "created"
+8. Add memory behavior for senders:
+
+   * if sender is marked as important, notify immediately about their emails
+   * if sender is marked as ignored, do not notify again for similar emails from this sender
+9. Use a shared backend/API and existing database, not a separate isolated subsystem.
+
+==================================================
+FEATURES TO ADD
+===============
+
+## 1. GMAIL ANALYSIS
+
+Add Gmail integration using a proper API-based approach if practical within the existing stack.
+
+Required behavior:
+
+* fetch recent messages
+* normalize message data
+* analyze subject/body/sender/date/thread
+* detect:
+
+  * actionable emails
+  * reply-needed emails
+  * deadline-related emails
+  * meeting-related emails
+  * follow-up emails
+  * finance / invoice / document emails
+* do not create tasks automatically without the workflow below
+
+## 2. YANDEX MAIL ANALYSIS
+
+Add Yandex Mail integration in a practical and reliable way for the project.
+
+Required behavior:
+
+* fetch recent messages
+* normalize message data into the same structure as Gmail
+* analyze sender/subject/body/date
+* detect actionable messages and possible tasks
+* keep architecture compatible with Gmail analysis
+
+## 3. GOOGLE CALENDAR ANALYSIS
+
+Add Google Calendar integration.
+
+Required behavior:
+
+* fetch upcoming events
+* analyze:
+
+  * busy slots
+  * free windows
+  * overloaded days
+  * event conflicts
+  * events that imply preparation tasks
+* use this analysis in daily planning and weekly strategy
+* do not break existing planning logic
+* extend it carefully
+
+## 4. UNIFIED INBOX / EVENT ANALYSIS LAYER
+
+Create a shared internal representation for external items.
+
+For example, normalized entities like:
+
+* source
+* external_id
+* type (email/event)
+* sender
+* participants
+* title
+* body
+* received_at
+* due_at
+* labels
+* metadata
+
+The goal is to analyze Gmail, Yandex Mail, and Google Calendar through one shared AI workflow.
+
+## 5. AI EXTRACTION WORKFLOW
+
+Very important:
+do NOT create tasks immediately from every email.
+
+Implement 3 statuses for AI-extracted items:
+
+* suggested_by_ai
+* needs_confirmation
+* created
+
+Expected flow:
+
+1. new email/event comes in
+2. AI analyzes it
+3. system creates a suggestion record
+4. user sees the suggestion in Telegram and/or web dashboard
+5. user confirms or rejects
+6. only after confirmation, a real task is created
+
+If useful, the logic may be:
+
+* suggested_by_ai = item detected by AI
+* needs_confirmation = visible in inbox/review queue
+* created = confirmed and converted into a real task
+
+Rejected suggestions must not create tasks.
+
+## 6. IMPORTANT / IGNORED SENDERS MEMORY
+
+Add a persistent memory system for sender preferences.
+
+Required behavior:
+
+* user can mark sender as important
+* user can mark sender as ignored
+* sender rules are stored in the existing DB
+* future emails from important senders should trigger immediate notification
+* future emails from ignored senders should not trigger notifications
+* ignored sender logic should suppress repeated noise
+* important sender logic should work in Telegram notifications and web dashboard indicators
+
+Support commands or actions such as:
+
+* mark sender as important
+* mark sender as ignored
+* remove sender rule
+* list sender rules
+
+This must be persistent, not temporary in memory.
+
+## 7. TELEGRAM BOT EXTENSIONS
+
+Extend the current Telegram bot with commands and/or buttons for inbox intelligence.
+
+Suggested commands:
+
+* /inbox — show AI-suggested items from email/calendar
+* /review — show items needing confirmation
+* /important_senders — list important senders
+* /ignored_senders — list ignored senders
+* /mark_important <email>
+* /mark_ignore <email>
+* /sender_rules — show all sender rules
+
+For every suggested item in Telegram:
+
+* show source
+* show sender
+* show summary
+* show AI reason
+* show suggested action
+* buttons:
+
+  * Confirm
+  * Reject
+  * Mark sender important
+  * Ignore sender
+
+## 8. WEB DASHBOARD EXTENSION
+
+Extend the existing web dashboard, not rebuild it.
+
+Add sections/pages/components for:
+
+* Inbox Intelligence
+* Needs Confirmation
+* Important Senders
+* Ignored Senders
+* Calendar Insights
+
+Suggested dashboard blocks:
+
+### Inbox Intelligence
+
+* recent analyzed emails
+* source badges (Gmail / Yandex / Calendar)
+* urgency
+* AI summary
+
+### Needs Confirmation
+
+* items with status suggested_by_ai / needs_confirmation
+* confirm/reject actions
+
+### Important Senders
+
+* list of important senders
+* latest messages from them
+* instant alerts indicator
+
+### Ignored Senders
+
+* list of ignored senders
+* option to unignore
+
+### Calendar Insights
+
+* busy days
+* overloaded time blocks
+* preparation-needed events
+* conflict warnings
+
+## 9. DATABASE CHANGES
+
+Extend the existing database safely.
+
+Do NOT delete or recreate old tables.
+
+Add new tables or columns as needed, for example:
+
+* external_messages
+* external_events
+* ai_suggestions
+* sender_rules
+* integration_accounts
+* notification_preferences
+
+Suggested concepts:
+
+### sender_rules
+
+* id
+* user_id
+* sender_email
+* rule_type (important / ignored)
+* created_at
+
+### ai_suggestions
+
+* id
+* user_id
+* source
+* source_item_id
+* status (suggested_by_ai / needs_confirmation / created / rejected)
+* suggestion_type (task / reminder / followup / prep_task)
+* title
+* summary
+* payload_json
+* created_at
+* confirmed_at
+
+### integration_accounts
+
+* id
+* user_id
+* provider (gmail / yandex / google_calendar)
+* access metadata / tokens handling
+* created_at
+
+If migrations are needed, make them non-destructive.
+
+## 10. NOTIFICATION LOGIC
+
+Extend the current smart notifications.
+
+Rules:
+
+* important sender -> immediate or high-priority notification
+* ignored sender -> suppress notifications
+* AI suggestion needing confirmation -> moderate notification
+* calendar overload/conflict -> strategic notification
+* do not spam the user
+
+The notification logic must reuse existing smart notification infrastructure if possible.
+
+## 11. AI LOGIC
+
+Reuse the current OpenAI integration and existing AI services where possible.
+
+Add AI functions such as:
+
+* summarize_email
+* detect_action_items_from_email
+* detect_deadline_from_email
+* detect_followup_needed
+* detect_preparation_task_from_calendar_event
+* rank_importance_of_message
+* decide_if_notification_should_be_sent
+
+Keep prompts modular and reusable.
+
+## 12. DATA SAFETY
+
+This is a strict requirement:
+
+* preserve all existing tasks
+* preserve all existing habits
+* preserve all analytics data
+* preserve all existing user-entered data
+* no destructive reset
+* no fresh empty DB replacement
+* no rewrite that breaks backward compatibility
+
+## 13. IMPLEMENTATION STYLE
+
+Make targeted changes only.
+Inspect the current codebase first.
+Then extend:
+
+* models
+* services
+* API
+* Telegram handlers
+* dashboard views/components
+
+Avoid duplicating business logic.
+Use shared services for bot + web dashboard + integrations.
+
+## 14. EXPECTED OUTPUT
+
+Make real code changes in the project.
+
+At the end, provide:
+
+1. files created
+2. files modified
+3. DB changes introduced
+4. how existing data is preserved
+5. how to connect Gmail
+6. how to connect Yandex Mail
+7. how to connect Google Calendar
+8. how to run the updated Telegram bot
+9. how to run the updated dashboard/API
+10. how the confirmation workflow works
+11. how sender memory rules work
+
+Again:
+this is an extension task for an existing system.
+Preserve the current project, current logic, and current data.

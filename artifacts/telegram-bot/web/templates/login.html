@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Вход — AI Assistant{% endblock %}
+{% block public %}
+<div class="min-h-screen flex items-center justify-center px-4 py-10">
+  <div class="w-full max-w-md">
+    <div class="text-center mb-8">
+      <div class="w-16 h-16 rounded-[22px] flex items-center justify-center text-white font-bold text-3xl mx-auto mb-5"
+           style="background: linear-gradient(135deg, #007AFF 0%, #5856D6 50%, #AF52DE 100%); box-shadow: 0 12px 32px rgba(0,122,255,0.35);">A</div>
+      <h1 class="text-[28px] font-bold tracking-tight text-slate-900">AI Assistant</h1>
+      <p class="text-slate-500 mt-1 text-[15px]">Личная операционная система задач</p>
+    </div>
+    <div class="glass p-7 rounded-[22px]">
+      <h2 class="text-lg font-semibold text-slate-900 mb-1">Вход в дашборд</h2>
+      <p class="text-[14px] text-slate-500 mb-5">Напишите боту команду <span class="font-mono text-slate-700">/web</span> — получите Telegram ID и одноразовый код.</p>
+      {% if error %}
+      <div class="mb-4 p-3 rounded-2xl text-[13px]" style="background: rgba(255,59,48,0.10); color: #B5251D;">{{ error }}</div>
+      {% endif %}
+      <form method="post" action="{{ bp or '' }}/login" class="space-y-3">
+        <div>
+          <label class="block text-[12px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Telegram ID</label>
+          <input type="text" name="telegram_id" required class="input" placeholder="123456789" autofocus />
+        </div>
+        <div>
+          <label class="block text-[12px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Одноразовый код</label>
+          <input type="text" name="code" required class="input" placeholder="6-значный код из бота" inputmode="numeric" />
+        </div>
+        <button type="submit" class="btn btn-primary w-full mt-2">Войти</button>
+      </form>
+      <div class="mt-6 pt-5 border-t border-slate-200/60 text-[12px] text-slate-500 text-center">
+        Нет кода? Напишите <span class="font-mono text-slate-700">/web</span> боту — он пришлёт код, действительный 10 минут.
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

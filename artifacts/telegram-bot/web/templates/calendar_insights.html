@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Инсайты календаря · AI Assistant{% endblock %}
+{% block content %}
+<div class="mb-7">
+  <h1 class="text-3xl font-bold text-slate-900 tracking-tight">🔮 Инсайты календаря</h1>
+  <p class="text-slate-500 mt-1.5">Загруженные дни, конфликты, анализ ближайших 14 дней</p>
+</div>
+
+<div class="grid md:grid-cols-3 gap-4 mb-6">
+  <div class="ios-tile p-5"><div class="text-xs uppercase text-slate-500 tracking-wider">Событий</div><div class="text-3xl font-bold mt-1" id="kpi-evt">—</div></div>
+  <div class="ios-tile p-5"><div class="text-xs uppercase text-slate-500 tracking-wider">Перегруженных дней</div><div class="text-3xl font-bold mt-1 text-amber-500" id="kpi-over">—</div></div>
+  <div class="ios-tile p-5"><div class="text-xs uppercase text-slate-500 tracking-wider">Конфликтов</div><div class="text-3xl font-bold mt-1 text-rose-500" id="kpi-conf">—</div></div>
+</div>
+
+<div class="grid md:grid-cols-2 gap-5">
+  <div class="ios-card p-5">
+    <h2 class="text-lg font-semibold mb-3">⚠️ Перегруженные дни</h2>
+    <div id="overloaded" class="space-y-2"></div>
+  </div>
+  <div class="ios-card p-5">
+    <h2 class="text-lg font-semibold mb-3">⛔ Конфликты</h2>
+    <div id="conflicts" class="space-y-2"></div>
+  </div>
+</div>
+
+<div class="ios-card p-5 mt-5">
+  <h2 class="text-lg font-semibold mb-3">📅 Расписание по дням</h2>
+  <div id="byday" class="space-y-3"></div>
+</div>
+
+<script>
+async function load() {
+  const r = await fetch('/api/calendar/insights');
+  const d = await r.json();
+  document.getElementById('kpi-evt').textContent = d.events_count;
+  document.getElementById('kpi-over').textContent = d.overloaded_days.length;
+  document.getElementById('kpi-conf').textContent = d.conflicts.length;
+  document.getElementById('overloaded').innerHTML = d.overloaded_days.length
+    ? d.overloaded_days.map(o=>`<div class="flex justify-between border-b border-slate-100 py-1"><span>${o.date}</span><b>${o.count} событий</b></div>`).join('')
+    : '<div class="text-slate-400 text-sm">Нет перегруженных дней</div>';
+  document.getElementById('conflicts').innerHTML = d.conflicts.length
+    ? d.conflicts.map(c=>`<div class="border-b border-slate-100 py-1"><div class="text-sm"><b>${c.a}</b> ⟷ <b>${c.b}</b></div><div class="text-xs text-slate-500">${new Date(c.at).toLocaleString('ru-RU')}</div></div>`).join('')
+    : '<div class="text-slate-400 text-sm">Конфликтов нет</div>';
+  const days = Object.keys(d.by_day).sort();
+  document.getElementById('byday').innerHTML = days.length
+    ? days.map(day=>`<div><div class="text-sm font-semibold text-slate-700 mb-1">${day}</div>${d.by_day[day].map(e=>`<div class="text-sm pl-3 border-l-2 border-blue-300 py-1">${new Date(e.starts_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})} — ${e.title}</div>`).join('')}</div>`).join('')
+    : '<div class="text-slate-400 text-sm">Нет событий. Подключите календарь во вкладке «Интеграции».</div>';
+}
+load();
+</script>
+{% endblock %}

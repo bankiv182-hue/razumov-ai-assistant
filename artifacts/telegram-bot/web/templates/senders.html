@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Отправители · AI Assistant{% endblock %}
+{% block content %}
+<div class="mb-7">
+  <h1 class="text-3xl font-bold text-slate-900 tracking-tight">👥 Правила отправителей</h1>
+  <p class="text-slate-500 mt-1.5">⭐ Важные — всегда уведомляем · 🚫 Игнор — пропускаем</p>
+</div>
+
+<div class="ios-card p-5 mb-5">
+  <div class="flex flex-wrap gap-2 items-center">
+    <input id="email" type="email" placeholder="user@example.com" class="flex-1 min-w-[240px] border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-white/80" />
+    <button onclick="add('important')" class="pill bg-amber-500 text-white">⭐ Важный</button>
+    <button onclick="add('ignored')" class="pill bg-rose-500 text-white">🚫 Игнор</button>
+  </div>
+</div>
+
+<div class="grid md:grid-cols-2 gap-5">
+  <div class="ios-card p-5">
+    <h2 class="text-lg font-semibold mb-3">⭐ Важные</h2>
+    <div id="imp" class="space-y-2"></div>
+  </div>
+  <div class="ios-card p-5">
+    <h2 class="text-lg font-semibold mb-3">🚫 Игнорируемые</h2>
+    <div id="ign" class="space-y-2"></div>
+  </div>
+</div>
+
+<script>
+async function load() {
+  const r = await fetch('/api/senders');
+  const all = await r.json();
+  for (const [box, type] of [['imp','important'],['ign','ignored']]) {
+    const list = all.filter(x=>x.rule_type===type);
+    document.getElementById(box).innerHTML = list.length
+      ? list.map(x=>`<div class="flex items-center justify-between border border-slate-200/70 rounded-lg px-3 py-2 bg-white/60">
+          <code class="text-sm">${x.sender_email}</code>
+          <button onclick="del('${x.sender_email}')" class="text-rose-500 text-xs">удалить</button>
+        </div>`).join('')
+      : '<div class="text-slate-400 text-sm">Нет правил</div>';
+  }
+}
+async function add(t) {
+  const email = document.getElementById('email').value.trim();
+  if (!email || !email.includes('@')) return alert('Введите email');
+  await fetch('/api/senders', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sender_email:email, rule_type:t})});
+  document.getElementById('email').value=''; load();
+}
+async function del(e) { await fetch('/api/senders/'+encodeURIComponent(e), {method:'DELETE'}); load(); }
+load();
+</script>
+{% endblock %}

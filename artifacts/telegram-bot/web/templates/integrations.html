@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Интеграции · AI Assistant{% endblock %}
+{% block content %}
+<div class="mb-7">
+  <h1 class="text-3xl font-bold text-slate-900 tracking-tight">🔌 Интеграции</h1>
+  <p class="text-slate-500 mt-1.5">Подключите Gmail, Яндекс.Почту и Google Календарь</p>
+</div>
+
+<div class="ios-card p-5 mb-5">
+  <h2 class="text-lg font-semibold mb-3">Подключённые аккаунты</h2>
+  <div id="list" class="space-y-2"><div class="text-slate-400 text-sm">Загрузка…</div></div>
+</div>
+
+<div class="grid md:grid-cols-3 gap-5">
+  <div class="ios-card p-5">
+    <h3 class="font-semibold mb-2">📧 Gmail</h3>
+    <p class="text-xs text-slate-500 mb-3">Нужны OAuth client_id, client_secret и refresh_token (Google Cloud Console).</p>
+    <input id="g_email" placeholder="email" class="w-full border rounded-lg px-3 py-2 text-sm mb-2">
+    <input id="g_cid" placeholder="client_id" class="w-full border rounded-lg px-3 py-2 text-sm mb-2">
+    <input id="g_cs" placeholder="client_secret" class="w-full border rounded-lg px-3 py-2 text-sm mb-2">
+    <input id="g_rt" placeholder="refresh_token" class="w-full border rounded-lg px-3 py-2 text-sm mb-3">
+    <button onclick="addGoogle('gmail')" class="pill bg-blue-500 text-white w-full">Подключить Gmail</button>
+  </div>
+
+  <div class="ios-card p-5">
+    <h3 class="font-semibold mb-2">📅 Google Calendar</h3>
+    <p class="text-xs text-slate-500 mb-3">Те же OAuth-данные, scope <code>calendar.readonly</code>.</p>
+    <input id="c_email" placeholder="email" class="w-full border rounded-lg px-3 py-2 text-sm mb-2">
+    <input id="c_cid" placeholder="client_id" class="w-full border rounded-lg px-3 py-2 text-sm mb-2">
+    <input id="c_cs" placeholder="client_secret" class="w-full border rounded-lg px-3 py-2 text-sm mb-2">
+    <input id="c_rt" placeholder="refresh_token" class="w-full border rounded-lg px-3 py-2 text-sm mb-3">
+    <button onclick="addGoogle('google_calendar')" class="pill bg-emerald-500 text-white w-full">Подключить Calendar</button>
+  </div>
+
+  <div class="ios-card p-5">
+    <h3 class="font-semibold mb-2">📨 Яндекс.Почта</h3>
+    <div class="text-xs text-slate-600 mb-3 space-y-1">
+      <div>⚠️ Обычный пароль <b>не подойдёт</b>. Нужен «пароль для приложения».</div>
+      <ol class="list-decimal list-inside text-slate-500 space-y-0.5">
+        <li>Включите IMAP: <a class="text-blue-600 underline" href="https://mail.yandex.ru/?uid=0#setup/client" target="_blank">mail.yandex.ru → Настройки → Почтовые программы</a> → отметьте «С сервера imap.yandex.ru по протоколу IMAP».</li>
+        <li>Создайте пароль приложения: <a class="text-blue-600 underline" href="https://id.yandex.ru/security/app-passwords" target="_blank">id.yandex.ru → Пароли приложений</a> → выберите «Почта» → скопируйте 16-значный пароль.</li>
+        <li>Вставьте его в поле ниже (пробелы не важны).</li>
+      </ol>
+    </div>
+    <input id="y_login" placeholder="login@yandex.ru" class="w-full border rounded-lg px-3 py-2 text-sm mb-2">
+    <input id="y_pwd" type="password" placeholder="пароль приложения (16 символов)" class="w-full border rounded-lg px-3 py-2 text-sm mb-3">
+    <button onclick="addYandex()" class="pill bg-red-500 text-white w-full">Подключить Yandex</button>
+  </div>
+</div>
+
+<script>
+function badge(s){return s==='active'?'<span class="pill bg-emerald-100 text-emerald-700">активна</span>':'<span class="pill bg-rose-100 text-rose-700">'+s+'</span>';}
+async function load() {
+  const r = await fetch('/api/integrations');
+  const items = await r.json();
+  document.getElementById('list').innerHTML = items.length
+    ? items.map(a=>`<div class="flex items-center justify-between border border-slate-200/70 rounded-xl px-4 py-3 bg-white/60">
+        <div>
+          <div class="font-semibold">${a.provider} — ${a.account_email}</div>
+          <div class="text-xs text-slate-500">${a.last_sync_at?'синхр.: '+new Date(a.last_sync_at).toLocaleString('ru-RU'):'ещё не синхр.'} ${a.last_error?'· ⚠️ '+a.last_error:''}</div>
+        </div>
+        <div class="flex gap-2 items-center">
+          ${badge(a.status)}
+          <button onclick="sync(${a.id})" class="pill bg-blue-100 text-blue-700">↻ Синхр.</button>
+          <button onclick="del(${a.id})" class="pill bg-rose-100 text-rose-700">Удалить</button>
+        </div>
+      </div>`).join('')
+    : '<div class="text-slate-400 text-sm">Нет подключённых аккаунтов</div>';
+}
+async function addGoogle(provider) {
+  const p = provider==='gmail'?'g':'c';
+  const body = {
+    provider, account_email: document.getElementById(p+'_email').value.trim(),
+    credentials: {
+      client_id: document.getElementById(p+'_cid').value.trim(),
+      client_secret: document.getElementById(p+'_cs').value.trim(),
+      refresh_token: document.getElementById(p+'_rt').value.trim(),
+    },
+  };
+  const r = await fetch('/api/integrations', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if (!r.ok) { alert('Ошибка: ' + await r.text()); return; }
+  ['_email','_cid','_cs','_rt'].forEach(s=>document.getElementById(p+s).value=''); load();
+}
+async function addYandex() {
+  const body = {
+    provider:'yandex', account_email: document.getElementById('y_login').value.trim(),
+    credentials: {login: document.getElementById('y_login').value.trim(), app_password: document.getElementById('y_pwd').value.trim()},
+  };
+  const r = await fetch('/api/integrations', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if (!r.ok) { alert('Ошибка: ' + await r.text()); return; }
+  document.getElementById('y_login').value=''; document.getElementById('y_pwd').value=''; load();
+}
+async function del(id) { if(!confirm('Удалить?')) return; await fetch('/api/integrations/'+id,{method:'DELETE'}); load(); }
+async function sync(id) { const r = await fetch('/api/integrations/'+id+'/sync',{method:'POST'}); const d = await r.json(); alert('Готово. Новых: '+(d.new_items||0)); load(); }
+load();
+</script>
+{% endblock %}

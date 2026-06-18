@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+{% block title %}WhatsApp · AI Assistant{% endblock %}
+{% block content %}
+<div class="mb-7">
+  <h1 class="text-[34px] leading-tight font-bold text-slate-900">WhatsApp Business</h1>
+  <p class="text-[15px] text-slate-500 mt-1">Входящие сообщения, AI-предложения, важные и игнорируемые контакты.</p>
+</div>
+
+<!-- Tabs -->
+<div class="flex gap-2 mb-6 flex-wrap">
+  <button class="btn btn-ghost btn-sm tab active" data-tab="inbox">📥 Inbox</button>
+  <button class="btn btn-ghost btn-sm tab" data-tab="review">📋 На подтверждение <span id="reviewCount" class="badge badge-urgent ml-1 hidden">0</span></button>
+  <button class="btn btn-ghost btn-sm tab" data-tab="important">⭐ Важные</button>
+  <button class="btn btn-ghost btn-sm tab" data-tab="ignored">🚫 Игнор</button>
+  <button class="btn btn-ghost btn-sm tab" data-tab="accounts">⚙️ Подключения</button>
+</div>
+
+<!-- Inbox -->
+<section id="tab-inbox" class="tab-pane">
+  <div class="card p-2"><div id="inboxList" class="divide-y"></div></div>
+</section>
+
+<!-- Review -->
+<section id="tab-review" class="tab-pane hidden">
+  <div id="reviewList" class="space-y-3"></div>
+</section>
+
+<!-- Important -->
+<section id="tab-important" class="tab-pane hidden">
+  <div class="card p-5 mb-4">
+    <div class="section-label mb-2">Добавить важный контакт</div>
+    <div class="flex gap-2">
+      <input id="impPhone" class="input flex-1" placeholder="79991234567 (без +)" />
+      <button id="impAdd" class="btn btn-primary">Добавить</button>
+    </div>
+  </div>
+  <div class="card p-2"><div id="importantList" class="divide-y"></div></div>
+</section>
+
+<!-- Ignored -->
+<section id="tab-ignored" class="tab-pane hidden">
+  <div class="card p-5 mb-4">
+    <div class="section-label mb-2">Игнорировать контакт</div>
+    <div class="flex gap-2">
+      <input id="ignPhone" class="input flex-1" placeholder="79991234567 (без +)" />
+      <button id="ignAdd" class="btn btn-ghost">В игнор</button>
+    </div>
+  </div>
+  <div class="card p-2"><div id="ignoredList" class="divide-y"></div></div>
+</section>
+
+<!-- Accounts -->
+<section id="tab-accounts" class="tab-pane hidden">
+  <div class="card p-5 mb-4">
+    <div class="section-label mb-2">Подключить номер WhatsApp Business</div>
+    <p class="text-[13px] text-slate-500 mb-3">
+      В Meta Developers → WhatsApp → API Setup получите <b>Phone number ID</b> и постоянный
+      <b>Access token</b>. Webhook URL: <code id="webhookUrl"></code>.
+    </p>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
+      <input id="accPhone" class="input" placeholder="Phone number ID" />
+      <input id="accBusiness" class="input" placeholder="Business account ID (опционально)" />
+    </div>
+    <textarea id="accToken" class="input mb-2" rows="3" placeholder="Access token"></textarea>
+    <button id="accAdd" class="btn btn-primary">Подключить</button>
+  </div>
+  <div class="card p-2"><div id="accountsList" class="divide-y"></div></div>
+</section>
+
+<!-- Detail Modal -->
+<div id="detail" class="fixed inset-0 z-[1000] hidden flex items-center justify-center modal-backdrop">
+  <div class="card modal-card max-w-xl w-[92%] p-6">
+    <div class="flex items-start justify-between mb-3">
+      <div class="text-[17px] font-semibold">Сообщение WhatsApp</div>
+      <button id="detailClose" class="text-slate-400 hover:text-slate-700">✕</button>
+    </div>
+    <div id="detailBody" class="text-[14px] text-slate-700 max-h-[60vh] overflow-y-auto"></div>
+  </div>
+</div>
+
+<style>
+  .tab.active { background: var(--ios-blue); color: #fff; }
+  .tab.active:hover { background: var(--ios-blue); }
+</style>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  $("webhookUrl").textContent = location.origin + (window.BASE_PATH || "") + "/api/whatsapp/webhook";
+
+  // Tabs
+  document.querySelectorAll(".tab").forEach((t) => {
+    t.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
+      t.classList.add("active");
+      document.querySelectorAll(".tab-pane").forEach((p) => p.classList.add("hidden"));
+      $("tab-" + t.dataset.tab).classList.remove("hidden");
+      const fn = { inbox: loadInbox, review: loadReview, important: loadImportant, ignored: loadIgnored, accounts: loadAccounts }[t.dataset.tab];
+      if (fn) fn();
+    });
+  });
+
+  function fmtTime(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+
+  async function loadInbox() {
+    const list = $("inboxList");
+    list.innerHTML = '<div class="p-6 text-center text-slate-400">Загружаю…</div>';
+    try {
+      const r = await fetch("/api/whatsapp/messages");
+      const items = await r.json();
+      if (!items.length) { list.innerHTML = '<div class="p-6 text-center text-slate-400">Сообщений пока нет.</div>'; return; }
+      list.innerHTML = items.map((m) => `
+        <div class="ios-row px-3 cursor-pointer hover:bg-slate-50" onclick="window._waOpen(${m.id})">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 mb-0.5">
+              <span class="font-semibold text-[14px] text-slate-900 truncate">${esc(m.sender || "—")}</span>
+              ${m.is_outbound ? '<span class="badge badge-done">→ исходящее</span>' : ""}
+              ${m.delivery_status ? `<span class="badge badge-low">${esc(m.delivery_status)}</span>` : ""}
+              ${m.suggestion_id ? '<span class="badge badge-medium">AI: предложение</span>' : ""}
+            </div>
+            <div class="text-[13px] text-slate-600 truncate">${esc(m.text || "(без текста)")}</div>
+          </div>
+          <div class="text-[12px] text-slate-400 whitespace-nowrap">${fmtTime(m.received_at)}</div>
+        </div>`).join("");
+    } catch (e) { list.innerHTML = `<div class="p-6 text-red-500">Ошибка: ${esc(e.message)}</div>`; }
+  }
+
+  async function loadReview() {
+    const list = $("reviewList");
+    list.innerHTML = '<div class="p-6 text-center text-slate-400">Загружаю…</div>';
+    try {
+      const r = await fetch("/api/whatsapp/review");
+      const items = await r.json();
+      const cnt = $("reviewCount");
+      if (items.length) { cnt.textContent = items.length; cnt.classList.remove("hidden"); } else { cnt.classList.add("hidden"); }
+      if (!items.length) { list.innerHTML = '<div class="card p-6 text-center text-slate-400">Нет предложений на подтверждение.</div>'; return; }
+      list.innerHTML = items.map((s) => `
+        <div class="card p-4">
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div>
+              <div class="font-semibold text-[15px]">${esc(s.title)}</div>
+              <div class="text-[12px] text-slate-500">от ${esc(s.sender || "—")} · уверенность ${(s.confidence * 100).toFixed(0)}%</div>
+            </div>
+            <span class="badge badge-medium">WhatsApp</span>
+          </div>
+          ${s.summary ? `<div class="text-[14px] text-slate-700 mb-2">${esc(s.summary)}</div>` : ""}
+          ${s.ai_reason ? `<div class="text-[12px] text-slate-500 italic mb-3">AI: ${esc(s.ai_reason)}</div>` : ""}
+          <div class="flex gap-2">
+            <button class="btn btn-primary btn-sm" onclick="window._waConfirm(${s.id}, this)">Подтвердить</button>
+            <button class="btn btn-ghost btn-sm" onclick="window._waReject(${s.id}, this)">Отклонить</button>
+          </div>
+        </div>`).join("");
+    } catch (e) { list.innerHTML = `<div class="p-6 text-red-500">Ошибка: ${esc(e.message)}</div>`; }
+  }
+
+  async function loadContacts(kind) {
+    const listId = kind === "important" ? "importantList" : "ignoredList";
+    const list = $(listId);
+    list.innerHTML = '<div class="p-6 text-center text-slate-400">Загружаю…</div>';
+    try {
+      const r = await fetch(`/api/whatsapp/contacts/${kind}`);
+      const items = await r.json();
+      if (!items.length) { list.innerHTML = `<div class="p-6 text-center text-slate-400">Список пуст.</div>`; return; }
+      list.innerHTML = items.map((c) => `
+        <div class="ios-row px-3">
+          <div class="flex-1"><code>${esc(c.phone)}</code>${c.notes ? ` <span class="text-[12px] text-slate-400">— ${esc(c.notes)}</span>` : ""}</div>
+          <button class="btn btn-danger btn-sm" onclick="window._waRuleDel(${c.id}, '${kind}', this)">Удалить</button>
+        </div>`).join("");
+    } catch (e) { list.innerHTML = `<div class="p-6 text-red-500">Ошибка: ${esc(e.message)}</div>`; }
+  }
+  const loadImportant = () => loadContacts("important");
+  const loadIgnored = () => loadContacts("ignored");
+
+  async function loadAccounts() {
+    const list = $("accountsList");
+    list.innerHTML = '<div class="p-6 text-center text-slate-400">Загружаю…</div>';
+    try {
+      const r = await fetch("/api/whatsapp/accounts");
+      const items = await r.json();
+      if (!items.length) { list.innerHTML = '<div class="p-6 text-center text-slate-400">Номера не подключены.</div>'; return; }
+      list.innerHTML = items.map((a) => `
+        <div class="ios-row px-3">
+          <div class="flex-1">
+            <div class="font-semibold text-[14px]">📱 ${esc(a.phone_number_id)}</div>
+            <div class="text-[12px] text-slate-500">статус: <span class="badge badge-low">${esc(a.status || "—")}</span> · подключено ${fmtTime(a.created_at)}</div>
+            ${a.last_error ? `<div class="text-[12px] text-red-500 mt-1">${esc(a.last_error)}</div>` : ""}
+          </div>
+          <button class="btn btn-danger btn-sm" onclick="window._waAccDel(${a.id}, this)">Отключить</button>
+        </div>`).join("");
+    } catch (e) { list.innerHTML = `<div class="p-6 text-red-500">Ошибка: ${esc(e.message)}</div>`; }
+  }
+
+  // Action callbacks
+  window._waOpen = async (id) => {
+    $("detail").classList.remove("hidden");
+    $("detailBody").innerHTML = "Загружаю…";
+    try {
+      const r = await fetch(`/api/whatsapp/messages/${id}`);
+      const m = await r.json();
+      $("detailBody").innerHTML = `
+        <div class="mb-3"><b>Отправитель:</b> ${esc(m.sender || "—")} (<code>${esc(m.sender_phone || "—")}</code>)</div>
+        <div class="mb-3"><b>Время:</b> ${fmtTime(m.received_at)}</div>
+        <div class="mb-3"><b>Тип:</b> ${esc(m.wa_message_type || "text")}${m.is_outbound ? " · исходящее" : ""}${m.delivery_status ? " · " + esc(m.delivery_status) : ""}</div>
+        <div class="mb-3"><b>Текст:</b><div class="ai-text mt-1">${esc(m.text || "(пусто)")}</div></div>
+        ${m.suggestion ? `
+          <div class="mt-4 p-3 rounded-xl bg-slate-50">
+            <div class="font-semibold mb-1">AI-предложение #${m.suggestion.id} <span class="badge badge-medium">${esc(m.suggestion.status)}</span></div>
+            <div class="text-[14px]">${esc(m.suggestion.title)}</div>
+            <div class="text-[12px] text-slate-500 italic mt-1">${esc(m.suggestion.ai_reason || "")}</div>
+          </div>` : ""}`;
+    } catch (e) { $("detailBody").innerHTML = `Ошибка: ${esc(e.message)}`; }
+  };
+  $("detailClose").onclick = () => $("detail").classList.add("hidden");
+
+  window._waConfirm = async (sid, btn) => {
+    btn.disabled = true;
+    try {
+      const r = await fetch(`/api/suggestions/${sid}/confirm`, { method: "POST" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      loadReview();
+    } catch (e) { alert("Ошибка: " + e.message); btn.disabled = false; }
+  };
+  window._waReject = async (sid, btn) => {
+    btn.disabled = true;
+    try {
+      const r = await fetch(`/api/suggestions/${sid}/reject`, { method: "POST" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      loadReview();
+    } catch (e) { alert("Ошибка: " + e.message); btn.disabled = false; }
+  };
+  window._waRuleDel = async (rid, kind, btn) => {
+    btn.disabled = true;
+    try {
+      const r = await fetch(`/api/whatsapp/contacts/rules/${rid}`, { method: "DELETE" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      kind === "important" ? loadImportant() : loadIgnored();
+    } catch (e) { alert("Ошибка: " + e.message); btn.disabled = false; }
+  };
+  window._waAccDel = async (aid, btn) => {
+    if (!confirm("Отключить этот номер WhatsApp?")) return;
+    btn.disabled = true;
+    try {
+      const r = await fetch(`/api/whatsapp/accounts/${aid}`, { method: "DELETE" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      loadAccounts();
+    } catch (e) { alert("Ошибка: " + e.message); btn.disabled = false; }
+  };
+
+  $("impAdd").onclick = async () => {
+    const phone = $("impPhone").value.trim(); if (!phone) return;
+    const r = await fetch("/api/whatsapp/contacts/important", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({phone}) });
+    if (r.ok) { $("impPhone").value = ""; loadImportant(); } else { alert("Ошибка"); }
+  };
+  $("ignAdd").onclick = async () => {
+    const phone = $("ignPhone").value.trim(); if (!phone) return;
+    const r = await fetch("/api/whatsapp/contacts/ignore", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({phone}) });
+    if (r.ok) { $("ignPhone").value = ""; loadIgnored(); } else { alert("Ошибка"); }
+  };
+  $("accAdd").onclick = async () => {
+    const phone_number_id = $("accPhone").value.trim();
+    const access_token = $("accToken").value.trim();
+    const business_account_id = $("accBusiness").value.trim() || null;
+    if (!phone_number_id || !access_token) { alert("Заполните Phone number ID и Access token"); return; }
+    const r = await fetch("/api/whatsapp/accounts", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({phone_number_id, access_token, business_account_id}) });
+    if (r.ok) { $("accPhone").value = ""; $("accToken").value = ""; $("accBusiness").value = ""; loadAccounts(); } else { alert("Ошибка"); }
+  };
+
+  // Initial load + review badge poll
+  loadInbox();
+  loadReview();
+})();
+</script>
+{% endblock %}

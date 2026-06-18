@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Календарь{% endblock %}
+{% block content %}
+<div class="mb-7 flex justify-between items-end">
+  <div>
+    <div class="section-label mb-1">Расписание</div>
+    <h1 class="text-[34px] font-bold tracking-tight text-slate-900">Календарь</h1>
+  </div>
+</div>
+
+<div id="calendar" class="grid grid-cols-1 md:grid-cols-7 gap-3 mb-8"></div>
+
+<div class="card p-6">
+  <div class="flex justify-between items-center mb-4">
+    <div class="section-label flex items-center gap-2">
+      <span class="inline-flex w-6 h-6 rounded-lg items-center justify-center text-white text-xs" style="background: linear-gradient(135deg, var(--ios-purple), var(--ios-indigo));">✨</span>
+      План дня от AI
+    </div>
+    <button onclick="loadPlan(true)" class="btn btn-ghost btn-sm">Сгенерировать</button>
+  </div>
+  <div id="plan" class="ai-text">Нажмите «Сгенерировать», чтобы получить план дня от AI.</div>
+</div>
+
+<script>
+const PRIO_BADGE = {urgent:'badge-urgent', high:'badge-high', medium:'badge-medium', low:'badge-low'};
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function startOfWeek(d) { const x=new Date(d); const day=(x.getDay()+6)%7; x.setHours(0,0,0,0); x.setDate(x.getDate()-day); return x; }
+
+async function load() {
+  const res = await fetch('/api/tasks?include_done=true');
+  const tasks = await res.json();
+  const start = startOfWeek(new Date());
+  const days = []; for (let i=0;i<7;i++){const d=new Date(start);d.setDate(d.getDate()+i);days.push(d);}
+  const dayNames=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+  const root = document.getElementById('calendar');
+  root.innerHTML = days.map((d,idx) => {
+    const ds=new Date(d), de=new Date(d); de.setDate(de.getDate()+1);
+    const dayTasks = tasks.filter(t => t.deadline && new Date(t.deadline)>=ds && new Date(t.deadline)<de);
+    const isToday = d.toDateString() === new Date().toDateString();
+    return `<div class="card p-4 ${isToday ? 'ring-2 ring-blue-500' : ''}">
+      <div class="text-[11px] uppercase tracking-wider font-semibold ${isToday?'text-blue-500':'text-slate-500'}">${dayNames[idx]}</div>
+      <div class="text-[28px] font-bold ${isToday?'text-blue-500':'text-slate-900'} mb-3 leading-none mt-1">
+        ${d.getDate()}<span class="text-[11px] text-slate-400 font-normal ml-1">${d.toLocaleDateString('ru-RU',{month:'short'})}</span>
+      </div>
+      <div class="space-y-2">
+        ${dayTasks.length ? dayTasks.map(t => `<div class="p-2 rounded-lg" style="background: var(--ios-fill);">
+          <div class="font-medium text-slate-900 text-[12px] ${t.is_done?'line-through opacity-60':''}">${escapeHtml(t.title)}</div>
+          <div class="text-[10px] text-slate-500 mt-0.5 flex items-center gap-1">
+            ${new Date(t.deadline).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}
+            <span class="badge ${PRIO_BADGE[t.priority]||'badge-medium'}" style="padding:0 6px;font-size:10px;">${t.priority[0].toUpperCase()}</span>
+          </div>
+        </div>`).join('') : '<div class="text-[11px] text-slate-400">—</div>'}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function loadPlan(force) {
+  if (!force) return;
+  document.getElementById('plan').textContent = 'AI строит план...';
+  const res = await fetch('/api/plan/today');
+  const d = await res.json();
+  document.getElementById('plan').textContent = d.plan;
+}
+
+load();
+</script>
+{% endblock %}

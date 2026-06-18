@@ -1,0 +1,314 @@
+Create a production-style Flutter mobile application for Android and iOS.
+
+This is a client app for an already existing backend.
+The backend already contains:
+
+* tasks
+* notes
+* AI second brain features
+* inbox review / suggestions
+* habits
+* analytics
+* daily brief
+* calendar insights
+* semantic search
+* person/project brief endpoints
+* notifications readiness
+
+The app must consume backend APIs.
+Do NOT hardcode fake local-only business logic if an API-based architecture is more appropriate.
+
+==================================================
+GOAL
+====
+
+Build a Flutter app for a personal AI assistant / second brain system.
+
+The app should feel like a modern productivity SaaS mobile client:
+
+* clean
+* minimal
+* fast
+* scalable
+* mobile-first
+* suitable for both Android and iOS
+
+==================================================
+SECTION 1 — TECH STACK
+======================
+
+Use Flutter with a scalable architecture.
+
+Recommended:
+
+* Flutter
+* Dart
+* clean folder structure
+* Riverpod or Bloc for state management
+* Dio or http for API client
+* go_router or equivalent for navigation
+* local persistence for cache (Hive / Drift / shared preferences as appropriate)
+* Firebase Cloud Messaging readiness for future push
+* secure token storage
+
+Choose one consistent architecture and apply it cleanly.
+
+==================================================
+SECTION 2 — APP STRUCTURE
+=========================
+
+Create a maintainable structure, for example:
+
+/lib
+/app
+/core
+/features
+/auth
+/dashboard
+/tasks
+/notes
+/review
+/search
+/calendar
+/habits
+/analytics
+/briefs
+/settings
+/shared
+main.dart
+
+Use feature-based structure where practical.
+
+==================================================
+SECTION 3 — SCREENS
+===================
+
+Create these screens:
+
+1. Login / connection screen
+
+* API base URL
+* token or login entry for MVP
+* remember connection
+
+2. Dashboard
+
+* daily brief
+* top priorities
+* important messages/suggestions
+* calendar insight summary
+* quick actions
+
+3. Tasks
+
+* list tasks
+* filter tasks
+* mark complete
+* view task details
+
+4. Notes
+
+* chronological notes list
+* create free-form note
+* show structured AI version
+* note detail view
+
+5. Review / Inbox
+
+* list AI suggestions needing confirmation
+* confirm
+* reject
+* view source and summary
+
+6. Search
+
+* global semantic search input
+* results grouped by source
+* open result detail
+
+7. Calendar Insights
+
+* upcoming events
+* overloaded days
+* prep-needed events
+
+8. Habits
+
+* list habits
+* mark done
+* streak display
+
+9. Analytics
+
+* summary cards
+* charts / compact visualizations
+
+10. Briefs
+
+* daily brief
+* person brief
+* project brief if endpoint supports it
+
+11. Settings
+
+* API settings
+* auth token
+* notification preferences placeholder
+* logout
+
+==================================================
+SECTION 4 — UX REQUIREMENTS
+===========================
+
+Design a clean SaaS-style mobile UI:
+
+* modern cards
+* soft spacing
+* readable typography
+* bottom navigation or tab structure where appropriate
+* elegant empty states
+* loading states
+* error states
+* pull to refresh
+* dark mode friendly structure if possible
+
+Do not make it look like a demo toy app.
+
+==================================================
+SECTION 5 — API INTEGRATION
+===========================
+
+Integrate with an existing backend via REST API.
+
+Create a reusable API client and repositories.
+
+Expected endpoints may include:
+
+* GET /api/mobile/dashboard
+* GET /api/mobile/brief/today
+* GET /api/mobile/tasks
+* GET /api/mobile/notes
+* POST /api/mobile/notes
+* GET /api/mobile/inbox/review
+* POST /api/mobile/suggestions/{id}/confirm
+* POST /api/mobile/suggestions/{id}/reject
+* GET /api/mobile/search?q=
+* GET /api/mobile/person/{id}/brief
+* GET /api/mobile/project/{id}/brief
+* GET /api/mobile/calendar/insights
+* GET /api/mobile/habits
+* POST /api/mobile/habits/{id}/done
+* GET /api/mobile/analytics/summary
+
+Use environment/config support so the base URL can be changed.
+
+==================================================
+SECTION 6 — NOTES FLOW
+======================
+
+Notes are important.
+
+Implement:
+
+* create note from free-form text
+* send to backend
+* receive saved note
+* show raw note and structured AI version
+* display in chronological order
+* support searching notes through global search
+
+==================================================
+SECTION 7 — REVIEW FLOW
+=======================
+
+Implement suggestion review flow:
+
+* show items with status suggested_by_ai / needs_confirmation
+* open details
+* confirm suggestion
+* reject suggestion
+* update UI state after action
+
+This must feel smooth and useful.
+
+==================================================
+SECTION 8 — SECOND BRAIN FLOW
+=============================
+
+Implement a strong global search and briefs experience:
+
+* daily brief screen/card
+* person brief screen
+* project brief screen
+* search results from tasks, notes, messages, events, suggestions
+
+If some detail endpoints are not fully available yet, prepare screens and repository structure cleanly.
+
+==================================================
+SECTION 9 — STATE / CACHE
+=========================
+
+Implement basic offline-friendly behavior:
+
+* cache latest dashboard data
+* cache latest notes list
+* cache latest tasks list
+* cache settings/auth data
+
+Handle loading / refresh / errors cleanly.
+
+==================================================
+SECTION 10 — NOTIFICATION READINESS
+===================================
+
+Prepare the mobile app for future push notifications:
+
+* add architecture placeholders for push token registration
+* settings toggle placeholders
+* clean service abstraction for future FCM integration
+
+Do not overbuild, but make the app ready.
+
+==================================================
+SECTION 11 — CODE QUALITY
+=========================
+
+Requirements:
+
+* clean architecture
+* reusable widgets
+* typed models
+* repository pattern
+* no massive god files
+* production-style code organization
+* comments only where useful
+* ready to extend later
+
+==================================================
+SECTION 12 — OUTPUT
+===================
+
+Create a complete Flutter project with:
+
+* pubspec.yaml
+* full lib structure
+* screens
+* models
+* repositories
+* API client
+* state management
+* theme
+* routing
+
+At the end provide:
+
+1. project structure
+2. key files created
+3. how to run on Android
+4. how to run on iOS
+5. how to configure backend URL
+6. how to provide auth token / login
+7. which API endpoints the app expects
+8. what parts are fully working vs placeholders for future backend expansion
+
+This app must be suitable for both Android and iOS.

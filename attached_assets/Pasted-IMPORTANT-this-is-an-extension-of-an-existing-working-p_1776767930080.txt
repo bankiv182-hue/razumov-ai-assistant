@@ -1,0 +1,489 @@
+IMPORTANT: this is an extension of an existing working project, not a new project.
+
+You must safely EXTEND the current codebase.
+
+DO NOT:
+
+* rewrite the project from scratch
+* replace the database
+* drop existing tables
+* remove existing models
+* break Telegram bot functionality
+* break dashboard functionality
+* break API functionality
+* lose any current data
+
+You must PRESERVE:
+
+* all current SQLite data
+* all current tasks
+* all current notes
+* all current habits
+* all analytics/history
+* all AI suggestions
+* all sender/contact rules
+* all integrations
+* all existing Telegram bot commands and logic
+* all current dashboard/API flows
+* all existing AI services and second brain logic
+
+==================================================
+GOAL
+====
+
+Extend the current app into a multi-user SaaS-style platform with:
+
+1. one shared platform
+2. each user having their own workspace
+3. the ability to invite assistants/helpers into a workspace
+4. role-based access control
+5. visibility-based access rules for personal vs workspace data
+6. full backward compatibility with the current single-user system
+7. no data loss
+
+==================================================
+SECTION 1 — TARGET ACCESS MODEL
+===============================
+
+The platform should work like this:
+
+* one common platform
+* each new user gets their own clean workspace
+* inside a workspace, the owner can invite other users
+* invited users can have restricted roles
+* permissions must control what each role can access/do
+* personal data and workspace-shared data must be separated using visibility + permissions
+
+This must support:
+
+* Owner
+* Assistant / Secretary
+* Member
+* Viewer
+
+Suggested behavior:
+
+### Owner
+
+* full access to workspace
+* can manage integrations
+* can invite/remove people
+* can manage roles
+* can see private and workspace data according to ownership/visibility
+
+### Assistant / Secretary
+
+* can help manage tasks, notes, review queue, and calendar-related workflow
+* cannot manage billing/system ownership
+* cannot manage sensitive integrations unless explicitly allowed
+* cannot automatically access private data unless visibility permits it
+
+### Member
+
+* normal participant with limited edit rights
+
+### Viewer
+
+* read-only access to allowed data
+
+==================================================
+SECTION 2 — MULTI-TENANT / WORKSPACE MODEL
+==========================================
+
+Introduce a workspace-based architecture.
+
+Add new entities safely, for example:
+
+### users
+
+* id
+* email
+* phone
+* telegram_id
+* display_name
+* created_at
+* updated_at
+* is_active
+
+### workspaces
+
+* id
+* owner_user_id
+* name
+* slug or code if useful
+* created_at
+* updated_at
+
+### workspace_members
+
+* id
+* workspace_id
+* user_id
+* role
+* status
+* invited_by_user_id
+* invited_at
+* joined_at
+* created_at
+* updated_at
+
+### invitations
+
+* id
+* workspace_id
+* email or phone or telegram identifier
+* role
+* token
+* status
+* expires_at
+* created_at
+
+Use additive migrations only.
+Do not break the current database.
+
+==================================================
+SECTION 3 — MIGRATION OF EXISTING SINGLE-USER DATA
+==================================================
+
+Current project is likely single-user oriented.
+
+You must preserve all existing data and migrate it safely into the new workspace model.
+
+Required migration logic:
+
+1. create a default owner user for existing data if necessary
+2. create a default workspace for the existing dataset
+3. attach all current entities to that workspace
+4. keep old data intact
+5. do not delete anything
+6. maintain backward compatibility
+
+If current tables do not yet have workspace_id, add it safely and populate it for all existing rows.
+
+This applies to current entities such as:
+
+* tasks
+* notes
+* habits
+* analytics snapshots
+* AI suggestions
+* sender rules
+* external messages
+* external events
+* daily briefs
+* knowledge items
+* integrations
+* calendar-related data
+* WhatsApp/email message analysis data
+* second brain memory structures
+
+==================================================
+SECTION 4 — VISIBILITY MODEL
+============================
+
+Add visibility support to relevant records.
+
+Suggested visibility values:
+
+* private
+* workspace
+* role_limited
+
+Meaning:
+
+* private = only creator/owner or explicitly allowed people
+* workspace = visible to workspace members according to role
+* role_limited = visible only to certain roles or explicit access rules
+
+Add visibility support to entities where appropriate, especially:
+
+* notes
+* tasks
+* messages/message-derived items
+* calendar insights if sensitive
+* second brain memory items
+* briefs if needed
+
+Also add fields like:
+
+* created_by_user_id
+* owner_user_id if useful
+* visibility
+* optional permission scope metadata
+
+Do not remove current fields.
+
+==================================================
+SECTION 5 — ROLE-BASED ACCESS CONTROL
+=====================================
+
+Implement role-based access control in backend services and API routes.
+
+Important:
+
+* permission enforcement must happen on backend
+* frontend should only reflect permissions for UX, but backend is source of truth
+
+Create reusable permission checks for actions like:
+
+* view task
+* edit task
+* delete task
+* view note
+* edit note
+* delete note
+* view private note
+* view integrations
+* manage integrations
+* invite members
+* remove members
+* change member roles
+* view sender rules
+* manage sender rules
+* confirm AI suggestions
+* manage workspace settings
+* view analytics
+* access second brain global search
+* access project/person briefs
+
+Use clean permission helper functions or services.
+
+==================================================
+SECTION 6 — PERSONAL VS WORKSPACE DATA
+======================================
+
+Implement a clear distinction between:
+
+1. personal/private data
+2. workspace-shared data
+
+Examples:
+
+* a private note should not automatically be visible to assistants
+* a workspace task should be visible to allowed workspace members
+* a message from a private contact may remain private
+* a shared business/project note should be visible to assistant/member if permissions allow
+
+Use visibility + role checks to enforce this.
+
+Do not hardcode assumptions everywhere.
+Create a reusable access model.
+
+==================================================
+SECTION 7 — INVITES / ASSISTANT FLOW
+====================================
+
+Add the ability for a workspace owner to invite helpers/assistants.
+
+Required functionality:
+
+* create invite
+* assign role during invite
+* accept invite
+* join workspace
+* list workspace members
+* update member role
+* deactivate/remove member from workspace
+
+Suggested flows:
+
+* owner creates invite for assistant
+* assistant signs in / accepts invite
+* assistant gets access only to allowed workspace data
+
+Do this through API and dashboard.
+If useful, add Telegram support later, but backend/dashboard support is required now.
+
+==================================================
+SECTION 8 — API CHANGES
+=======================
+
+Extend the existing API safely.
+
+Add endpoints such as:
+
+### workspace / membership
+
+* GET /api/workspaces/current
+* GET /api/workspaces/current/members
+* POST /api/workspaces/current/invitations
+* GET /api/workspaces/current/invitations
+* POST /api/invitations/accept
+* PATCH /api/workspaces/current/members/{id}/role
+* DELETE /api/workspaces/current/members/{id}
+
+### permissions / profile
+
+* GET /api/me
+* GET /api/me/permissions
+* GET /api/me/workspaces
+
+### scoped entity endpoints
+
+Update existing endpoints so they are workspace-scoped and permission-aware:
+
+* tasks
+* notes
+* habits
+* suggestions
+* sender rules
+* briefs
+* search
+* integrations
+* analytics
+
+If routes already exist, extend them carefully instead of duplicating them.
+
+==================================================
+SECTION 9 — DASHBOARD CHANGES
+=============================
+
+Extend the current dashboard without rebuilding it from scratch.
+
+Add or update:
+
+* Workspace Settings
+* Team / Members page
+* Invite Member modal/page
+* Role management UI
+* Visibility controls on relevant items
+* indicators of whether an item is private/workspace-shared/restricted
+
+Examples:
+
+* tasks can show visibility
+* notes can show visibility
+* second brain records can show source and privacy level
+
+Dashboard must remain clean and SaaS-like.
+
+==================================================
+SECTION 10 — TELEGRAM BOT COMPATIBILITY
+=======================================
+
+Preserve current Telegram bot behavior.
+
+Important:
+
+* current bot must continue to work
+* do not break current handlers
+* make bot actions workspace-aware
+* if current bot is tied to one user, safely map it to the correct workspace/user
+* future support for assistant-specific bot behavior should be structurally possible
+
+Current bot logic should reuse the same workspace-aware services.
+
+==================================================
+SECTION 11 — SECOND BRAIN COMPATIBILITY
+=======================================
+
+Preserve and extend the AI second brain.
+
+It must become workspace-aware and permission-aware.
+
+Examples:
+
+* global semantic search must not leak data across workspaces
+* person brief must only show allowed records
+* project brief must only show visible items
+* assistant must not see private memory items unless allowed
+* workspace members can share project context while preserving private personal notes
+
+Update second brain services to honor:
+
+* workspace scope
+* user role
+* visibility rules
+
+==================================================
+SECTION 12 — AUTH MODEL
+=======================
+
+Add or extend auth in a way that supports multiple users safely.
+
+Requirements:
+
+* keep compatibility with current system
+* identify current user
+* identify current workspace
+* identify current role
+* support future Flutter mobile app and web dashboard
+* keep API/mobile readiness
+
+If JWT or token auth already exists, extend it to include:
+
+* user_id
+* workspace_id
+* role
+
+If auth is still minimal, add a simple scalable MVP auth layer.
+
+==================================================
+SECTION 13 — SAFE DATA MIGRATION
+================================
+
+This is critical.
+
+Do not reset the database.
+
+Use safe additive migration logic:
+
+* add new tables
+* add new columns
+* populate workspace_id on old records
+* create default user/workspace for legacy data
+* preserve existing relations
+* keep old features working
+
+At the end, old data must still be visible and usable in the system.
+
+==================================================
+SECTION 14 — IMPLEMENTATION STYLE
+=================================
+
+You must:
+
+* inspect first
+* make targeted changes only
+* reuse existing services
+* avoid duplicated business logic
+* keep code modular
+* keep bot + dashboard + API on shared services
+* maintain backward compatibility
+* write clean maintainable code
+
+==================================================
+SECTION 15 — REQUIRED OUTPUT
+============================
+
+After implementation, provide:
+
+1. files created
+2. files modified
+3. new tables added
+4. new columns added
+5. how legacy data was mapped into the new workspace model
+6. how the default workspace for old data is created
+7. how roles work
+8. how visibility works
+9. how assistants are invited
+10. how permissions are enforced
+11. which API endpoints were added/updated
+12. how dashboard supports members/roles/visibility
+13. how Telegram bot remains compatible
+14. how to run the updated system
+15. how to test:
+
+* owner flow
+* assistant flow
+* separate new user flow with a clean workspace
+
+Again:
+this is a SAFE EXTENSION of the current project.
+
+Top priorities:
+
+1. do not break existing system
+2. do not lose existing data
+3. migrate current single-user logic into workspace model carefully
+4. make roles + visibility + assistant access work cleanly

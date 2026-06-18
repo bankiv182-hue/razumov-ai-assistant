@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Задачи{% endblock %}
+{% block content %}
+<div class="flex items-start justify-between mb-7">
+  <div>
+    <div class="section-label mb-1">Управление</div>
+    <h1 class="text-[34px] font-bold tracking-tight text-slate-900">Задачи</h1>
+  </div>
+  <button onclick="document.getElementById('add-modal').classList.remove('hidden')" class="btn btn-primary">
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+    Новая
+  </button>
+</div>
+
+<div class="card p-3 mb-5 flex flex-wrap gap-2 items-center">
+  <input id="search" type="text" placeholder="🔍 Поиск задач..." class="input flex-1 min-w-[200px]" oninput="render()" />
+  <select id="filter-status" class="input max-w-[160px]" onchange="render()">
+    <option value="all">Все статусы</option>
+    <option value="active" selected>В работе</option>
+    <option value="done">Выполнено</option>
+  </select>
+  <select id="filter-priority" class="input max-w-[160px]" onchange="render()">
+    <option value="all">Все приоритеты</option>
+    <option value="urgent">Срочные</option>
+    <option value="high">Важные</option>
+    <option value="medium">Средние</option>
+    <option value="low">Низкие</option>
+  </select>
+  <select id="group" class="input max-w-[180px]" onchange="render()">
+    <option value="none">Без группировки</option>
+    <option value="category">По категории</option>
+    <option value="priority">По приоритету</option>
+  </select>
+  <select id="sort" class="input max-w-[180px]" onchange="render()">
+    <option value="created_desc">Сначала новые</option>
+    <option value="deadline">По дедлайну</option>
+    <option value="priority">По приоритету</option>
+  </select>
+</div>
+
+<div id="task-list" class="space-y-3"></div>
+
+<!-- Add modal -->
+<div id="add-modal" class="hidden fixed inset-0 modal-backdrop flex items-center justify-center z-50 p-4">
+  <div class="card modal-card p-6 w-full max-w-lg">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="text-[20px] font-bold text-slate-900">Новая задача</h2>
+      <button onclick="document.getElementById('add-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
+    </div>
+    <div class="mb-4 p-3 rounded-xl text-[13px]" style="background: rgba(0,122,255,0.08); color: #0a4d99;">
+      💡 Опишите задачу одним предложением — AI извлечёт заголовок, приоритет, дедлайн и категорию.
+    </div>
+    <textarea id="ai-text" rows="3" class="input mb-3" placeholder="Например: Сдать отчёт в пятницу 18:00, важно, работа"></textarea>
+    <div class="flex gap-2 justify-end">
+      <button onclick="document.getElementById('add-modal').classList.add('hidden')" class="btn btn-ghost">Отмена</button>
+      <button onclick="createTaskAI()" class="btn btn-primary" id="create-btn">✨ Создать через AI</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit modal -->
+<div id="edit-modal" class="hidden fixed inset-0 modal-backdrop flex items-center justify-center z-50 p-4">
+  <div class="card modal-card p-6 w-full max-w-lg">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="text-[20px] font-bold text-slate-900">Редактировать</h2>
+      <button onclick="document.getElementById('edit-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
+    </div>
+    <input type="hidden" id="edit-id" />
+    <div class="space-y-3">
+      <div><label class="text-[12px] font-semibold uppercase tracking-wider text-slate-500">Заголовок</label><input id="edit-title" class="input mt-1" /></div>
+      <div><label class="text-[12px] font-semibold uppercase tracking-wider text-slate-500">Описание</label><textarea id="edit-desc" rows="2" class="input mt-1"></textarea></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="text-[12px] font-semibold uppercase tracking-wider text-slate-500">Категория</label><input id="edit-category" class="input mt-1" /></div>
+        <div><label class="text-[12px] font-semibold uppercase tracking-wider text-slate-500">Приоритет</label>
+          <select id="edit-priority" class="input mt-1">
+            <option value="low">Низкий</option><option value="medium">Средний</option>
+            <option value="high">Важный</option><option value="urgent">Срочный</option>
+          </select>
+        </div>
+      </div>
+      <div><label class="text-[12px] font-semibold uppercase tracking-wider text-slate-500">Дедлайн</label><input id="edit-deadline" type="datetime-local" class="input mt-1" /></div>
+    </div>
+    <div class="flex gap-2 justify-end mt-5">
+      <button onclick="document.getElementById('edit-modal').classList.add('hidden')" class="btn btn-ghost">Отмена</button>
+      <button onclick="saveEdit()" class="btn btn-primary">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const PRIO_BADGE = {urgent:'badge-urgent', high:'badge-high', medium:'badge-medium', low:'badge-low'};
+const PRIO_LABEL = {urgent:'Срочно', high:'Важно', medium:'Средний', low:'Низкий'};
+const PRIO_ORDER = {urgent:0, high:1, medium:2, low:3};
+let TASKS = [];
+
+function fmtDate(s) { if(!s) return ''; const d=new Date(s); return d.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function load() {
+  const res = await fetch('/api/tasks?include_done=true');
+  TASKS = await res.json();
+  render();
+}
+
+function applyFilters(tasks) {
+  const q = document.getElementById('search').value.toLowerCase();
+  const st = document.getElementById('filter-status').value;
+  const pr = document.getElementById('filter-priority').value;
+  return tasks.filter(t => {
+    if (st === 'active' && t.is_done) return false;
+    if (st === 'done' && !t.is_done) return false;
+    if (pr !== 'all' && t.priority !== pr) return false;
+    if (q && !(t.title.toLowerCase().includes(q) || (t.description||'').toLowerCase().includes(q) || (t.category||'').toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+function applySort(tasks) {
+  const s = document.getElementById('sort').value;
+  const arr = [...tasks];
+  if (s === 'deadline') arr.sort((a,b) => (a.deadline||'9999')>(b.deadline||'9999')?1:-1);
+  else if (s === 'priority') arr.sort((a,b) => PRIO_ORDER[a.priority] - PRIO_ORDER[b.priority]);
+  else arr.sort((a,b) => (b.created_at||'') > (a.created_at||'') ? 1 : -1);
+  return arr;
+}
+
+function taskCard(t) {
+  const overdue = t.deadline && !t.is_done && new Date(t.deadline) < new Date();
+  return `<div class="card p-4 ${t.is_done ? 'opacity-60' : ''}">
+    <div class="flex items-start gap-3">
+      <input type="checkbox" class="ios-check" ${t.is_done?'checked':''} onchange="toggleDone(${t.id}, this.checked)" />
+      <div class="flex-1 min-w-0">
+        <div class="font-semibold text-slate-900 text-[15px] ${t.is_done?'line-through':''}">${escapeHtml(t.title)}</div>
+        ${t.description?`<div class="text-[13px] text-slate-500 mt-1">${escapeHtml(t.description)}</div>`:''}
+        <div class="mt-2 flex flex-wrap gap-2 items-center">
+          <span class="badge ${PRIO_BADGE[t.priority]||'badge-medium'}">${PRIO_LABEL[t.priority]||t.priority}</span>
+          ${t.category?`<span class="text-[11px] text-slate-500">📂 ${escapeHtml(t.category)}</span>`:''}
+          ${t.deadline?`<span class="text-[11px] ${overdue?'text-red-500 font-semibold':'text-slate-500'}">📅 ${fmtDate(t.deadline)}${overdue?' • просрочено':''}</span>`:''}
+          ${t.is_done?'<span class="badge badge-done">Выполнено</span>':''}
+        </div>
+      </div>
+      <div class="flex gap-1">
+        <button onclick='openEdit(${JSON.stringify(t)})' class="text-slate-400 hover:text-blue-500 p-2 rounded-lg hover:bg-slate-50" title="Редактировать">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125"/></svg>
+        </button>
+        <button onclick="deleteTask(${t.id})" class="text-slate-400 hover:text-red-500 p-2 rounded-lg hover:bg-slate-50" title="Удалить">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function render() {
+  let tasks = applySort(applyFilters(TASKS));
+  const grouping = document.getElementById('group').value;
+  const root = document.getElementById('task-list');
+  if (!tasks.length) { root.innerHTML = '<div class="card p-12 text-center text-slate-500">Задач не найдено</div>'; return; }
+  if (grouping === 'none') { root.innerHTML = tasks.map(taskCard).join(''); return; }
+  const groups = {};
+  for (const t of tasks) {
+    const key = grouping === 'category' ? (t.category || 'Без категории') : (PRIO_LABEL[t.priority] || t.priority);
+    (groups[key] = groups[key] || []).push(t);
+  }
+  root.innerHTML = Object.entries(groups).map(([k, arr]) =>
+    `<div class="space-y-2"><div class="section-label mt-5 mb-2">${escapeHtml(k)} <span class="text-slate-400 ml-1">${arr.length}</span></div>${arr.map(taskCard).join('')}</div>`
+  ).join('');
+}
+
+async function createTaskAI() {
+  const raw = document.getElementById('ai-text').value.trim();
+  if (!raw) return;
+  const btn = document.getElementById('create-btn');
+  btn.textContent = '✏️ Проверяю орфографию...'; btn.disabled = true;
+  let text = raw;
+  try {
+    const out = await window.aiProofread({ text: raw });
+    if (out && typeof out.text === 'string') text = out.text;
+    btn.textContent = '✨ AI парсит...';
+    const res = await fetch('/api/tasks', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ai_parse:true, text})});
+    if (res.ok) {
+      document.getElementById('ai-text').value = '';
+      document.getElementById('add-modal').classList.add('hidden');
+      load();
+    } else { alert('Ошибка создания'); }
+  } finally { btn.textContent = '✨ Создать через AI'; btn.disabled = false; }
+}
+
+async function toggleDone(id, done) {
+  await fetch(`/api/tasks/${id}`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_done:done})});
+  load();
+}
+async function deleteTask(id) {
+  if (!confirm('Удалить задачу?')) return;
+  await fetch(`/api/tasks/${id}`, {method:'DELETE'});
+  load();
+}
+function openEdit(t) {
+  document.getElementById('edit-id').value = t.id;
+  document.getElementById('edit-title').value = t.title || '';
+  document.getElementById('edit-desc').value = t.description || '';
+  document.getElementById('edit-category').value = t.category || '';
+  document.getElementById('edit-priority').value = t.priority || 'medium';
+  document.getElementById('edit-deadline').value = t.deadline ? t.deadline.slice(0,16) : '';
+  document.getElementById('edit-modal').classList.remove('hidden');
+}
+async function saveEdit() {
+  const id = document.getElementById('edit-id').value;
+  const payload = {
+    title: document.getElementById('edit-title').value,
+    description: document.getElementById('edit-desc').value || null,
+    category: document.getElementById('edit-category').value || null,
+    priority: document.getElementById('edit-priority').value,
+    deadline: document.getElementById('edit-deadline').value || null,
+  };
+  await fetch(`/api/tasks/${id}`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+  document.getElementById('edit-modal').classList.add('hidden');
+  load();
+}
+
+load();
+</script>
+{% endblock %}

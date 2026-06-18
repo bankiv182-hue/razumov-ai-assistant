@@ -1,0 +1,250 @@
+IMPORTANT: this is NOT a new project.
+This is an extension of an already working system.
+
+You MUST:
+
+* inspect the current codebase first
+* preserve all existing logic
+* preserve all existing SQLite data
+* preserve all current Telegram bot features
+* preserve all AI services
+* preserve tasks, habits, analytics, weekly strategy, notifications
+
+DO NOT:
+
+* rewrite the project from scratch
+* replace the database
+* delete existing models or tables
+* break existing functionality
+
+You are extending the system with:
+
+1. WhatsApp Business message analysis
+2. AI-powered Notes system
+3. unified message intelligence layer
+
+==================================================
+SECTION 1 — WHATSAPP BUSINESS INTEGRATION
+=========================================
+
+Add WhatsApp Business Platform integration.
+
+IMPORTANT:
+
+* do NOT simulate WhatsApp
+* use webhook-based architecture
+* integrate as an external connector
+
+Create:
+
+* /services/whatsapp_connector.py
+* webhook endpoint in API layer
+
+Functionality:
+
+* receive incoming WhatsApp messages via webhook
+* normalize message structure
+* store messages in database
+
+Normalize incoming data into unified format:
+{
+"source": "whatsapp",
+"external_id": "...",
+"sender": "...",
+"text": "...",
+"received_at": "...",
+"metadata": {}
+}
+
+==================================================
+SECTION 2 — MESSAGE ANALYSIS (WHATSAPP)
+=======================================
+
+Use existing AI services to analyze WhatsApp messages.
+
+Detect:
+
+* tasks
+* reminders
+* follow-ups
+* deadlines
+* important messages
+* noise / low value messages
+
+DO NOT automatically create tasks.
+
+Use 3-stage workflow:
+
+* suggested_by_ai
+* needs_confirmation
+* created
+
+Store AI suggestions in DB.
+
+==================================================
+SECTION 3 — NOTES SYSTEM (НОВАЯ ФИЧА)
+=====================================
+
+Create a NEW feature: Notes.
+
+CRITICAL:
+
+* do NOT modify existing task/habit structures
+* create separate system
+
+Add new table:
+
+notes:
+
+* id
+* user_id
+* raw_text
+* structured_text
+* created_at
+
+Functionality:
+
+1. User can input notes in free form:
+   example:
+   "Сегодня обсуждали проект, нужно пересчитать бюджет и проверить сроки подрядчиков"
+
+2. AI processes note into structured format:
+
+* summary
+* key points
+* action items
+* tags
+
+3. Store both:
+
+* original raw text
+* structured AI version
+
+4. Notes must be stored:
+
+* in chronological order
+* with timestamp
+
+==================================================
+SECTION 4 — AI NOTE PROCESSING
+==============================
+
+Add AI function:
+
+* parse_note()
+* structure_note()
+
+Output format example:
+{
+"summary": "...",
+"key_points": ["...", "..."],
+"action_items": ["..."],
+"tags": ["..."]
+}
+
+Store structured output as JSON or formatted text.
+
+==================================================
+SECTION 5 — SEARCH THROUGH NOTES (AI SEARCH)
+============================================
+
+Add semantic search over notes.
+
+User can:
+
+* search notes via text
+* use AI to find relevant notes
+
+Example:
+"найди заметку где говорили про бюджет"
+
+System:
+
+* searches through notes
+* uses AI to match meaning (not just keywords)
+
+==================================================
+SECTION 6 — TELEGRAM BOT EXTENSIONS
+===================================
+
+Add commands:
+
+/note — add new note
+/notes — list notes
+/find_note — search notes
+
+Flow:
+
+1. user sends text
+2. AI processes note
+3. save note
+4. return structured version
+
+==================================================
+SECTION 7 — WEB DASHBOARD EXTENSION
+===================================
+
+Extend dashboard with new section:
+
+Notes page:
+
+* list of notes (chronological)
+* ability to open note
+* show structured AI version
+* search bar
+* filters
+
+Add blocks:
+
+* recent notes
+* important notes
+* notes with action items
+
+==================================================
+SECTION 8 — DATABASE SAFETY
+===========================
+
+STRICT RULES:
+
+* DO NOT drop existing tables
+* DO NOT recreate DB
+* DO NOT remove fields
+* ONLY ADD new tables/columns
+* keep backward compatibility
+
+==================================================
+SECTION 9 — INTEGRATION WITH EXISTING SYSTEM
+============================================
+
+* Notes can generate suggestions (but NOT auto tasks)
+* WhatsApp messages go through same AI pipeline as email
+* reuse existing AI logic wherever possible
+* reuse notification system
+
+==================================================
+SECTION 10 — OUTPUT REQUIREMENTS
+================================
+
+After implementation, provide:
+
+1. list of new files
+2. list of modified files
+3. new DB tables
+4. how data is preserved
+5. how WhatsApp webhook works
+6. how to test WhatsApp integration
+7. how Notes system works
+8. how AI search works
+9. how to run everything together
+
+==================================================
+FINAL RULE
+==========
+
+This is a SAFE EXTENSION task.
+
+Priority:
+
+1. DO NOT BREAK EXISTING SYSTEM
+2. DO NOT LOSE DATA
+3. ADD NEW FEATURES CLEANLY

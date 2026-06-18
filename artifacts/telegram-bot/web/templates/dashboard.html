@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Дашборд{% endblock %}
+{% block content %}
+<div class="mb-7">
+  <div class="text-[13px] section-label mb-1">{{ user.first_name or 'Привет' }}</div>
+  <h1 class="text-[34px] font-bold tracking-tight text-slate-900">Сегодня</h1>
+</div>
+
+<!-- KPI tiles -->
+<div id="kpi-row" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+  <div class="card p-5 tile-blue text-white">
+    <div class="text-[12px] uppercase tracking-wider opacity-80 font-semibold">Всего</div>
+    <div id="kpi-total" class="text-3xl font-bold mt-2">—</div>
+  </div>
+  <div class="card p-5 tile-green text-white">
+    <div class="text-[12px] uppercase tracking-wider opacity-80 font-semibold">Готово</div>
+    <div id="kpi-done" class="text-3xl font-bold mt-2">—</div>
+  </div>
+  <div class="card p-5 tile-orange text-white">
+    <div class="text-[12px] uppercase tracking-wider opacity-80 font-semibold">В работе</div>
+    <div id="kpi-pending" class="text-3xl font-bold mt-2">—</div>
+  </div>
+  <div class="card p-5 tile-pink text-white">
+    <div class="text-[12px] uppercase tracking-wider opacity-80 font-semibold">% завершения</div>
+    <div id="kpi-rate" class="text-3xl font-bold mt-2">—</div>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+  <!-- Focus task -->
+  <div class="card p-6 lg:col-span-2 relative overflow-hidden">
+    <div class="absolute -right-10 -top-10 w-40 h-40 rounded-full opacity-20" style="background: radial-gradient(circle, var(--ios-blue), transparent 70%);"></div>
+    <div class="section-label mb-3">🎯 Главный фокус сейчас</div>
+    <div id="focus" class="skeleton h-20"></div>
+  </div>
+  <div class="card p-6">
+    <div class="section-label mb-3">⚠️ Просрочено</div>
+    <div id="overdue" class="space-y-1"><div class="skeleton h-5"></div></div>
+  </div>
+
+  <!-- AI recommendation -->
+  <div class="card p-6 lg:col-span-2">
+    <div class="flex items-center justify-between mb-3">
+      <div class="section-label flex items-center gap-2">
+        <span class="inline-flex w-6 h-6 rounded-lg items-center justify-center text-white text-xs" style="background: linear-gradient(135deg, var(--ios-purple), var(--ios-indigo));">✨</span>
+        AI рекомендация
+      </div>
+      <button onclick="loadDashboard()" class="btn btn-ghost btn-sm">Обновить</button>
+    </div>
+    <div id="recommendation" class="ai-text">Загружаем...</div>
+  </div>
+
+  <!-- High priority -->
+  <div class="card p-6">
+    <div class="section-label mb-3">🔥 Высокий приоритет</div>
+    <div id="high-priority" class="space-y-1"><div class="skeleton h-5"></div></div>
+  </div>
+
+  <!-- Habits -->
+  <div class="card p-6 lg:col-span-3">
+    <div class="section-label mb-3">🔄 Привычки</div>
+    <div id="habits" class="grid grid-cols-1 md:grid-cols-3 gap-3"><div class="skeleton h-14"></div></div>
+  </div>
+</div>
+
+<script>
+const PRIO_BADGE = {urgent:'badge-urgent', high:'badge-high', medium:'badge-medium', low:'badge-low'};
+const PRIO_LABEL = {urgent:'Срочно', high:'Важно', medium:'Средний', low:'Низкий'};
+
+function fmtDate(s) { if(!s) return ''; const d=new Date(s); return d.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function renderRow(t) {
+  const overdue = t.deadline && new Date(t.deadline) < new Date();
+  return `<div class="ios-row">
+    <div class="flex-1 min-w-0">
+      <div class="font-medium text-slate-900 text-[14px] truncate">${escapeHtml(t.title)}</div>
+      <div class="mt-1 flex flex-wrap gap-1.5 items-center">
+        <span class="badge ${PRIO_BADGE[t.priority]||'badge-medium'}">${PRIO_LABEL[t.priority]||t.priority}</span>
+        ${t.category?`<span class="text-[11px] text-slate-500">📂 ${escapeHtml(t.category)}</span>`:''}
+        ${t.deadline?`<span class="text-[11px] ${overdue?'text-red-500 font-semibold':'text-slate-500'}">📅 ${fmtDate(t.deadline)}</span>`:''}
+      </div>
+    </div>
+  </div>`;
+}
+
+async function loadDashboard() {
+  document.getElementById('recommendation').textContent = 'AI думает...';
+  const res = await fetch('/api/dashboard/summary');
+  if (!res.ok) return;
+  const d = await res.json();
+  const s = d.stats;
+
+  document.getElementById('kpi-total').textContent = s.total;
+  document.getElementById('kpi-done').textContent = s.done;
+  document.getElementById('kpi-pending').textContent = s.pending;
+  document.getElementById('kpi-rate').textContent = s.completion_rate + '%';
+
+  document.getElementById('focus').outerHTML = d.focus
+    ? `<div id="focus" class="p-4 rounded-2xl" style="background: linear-gradient(135deg, rgba(0,122,255,0.06), rgba(88,86,214,0.06));">
+         <div class="text-[18px] font-semibold text-slate-900">${escapeHtml(d.focus.title)}</div>
+         <div class="mt-2 flex flex-wrap gap-2 items-center">
+           <span class="badge ${PRIO_BADGE[d.focus.priority]||'badge-medium'}">${PRIO_LABEL[d.focus.priority]||d.focus.priority}</span>
+           ${d.focus.category?`<span class="text-xs text-slate-500">📂 ${escapeHtml(d.focus.category)}</span>`:''}
+           ${d.focus.deadline?`<span class="text-xs text-slate-500">📅 ${fmtDate(d.focus.deadline)}</span>`:''}
+         </div>
+       </div>`
+    : `<div id="focus" class="text-sm text-slate-500 p-2">Нет задач — самое время отдохнуть 🌿</div>`;
+
+  document.getElementById('recommendation').textContent = d.recommendation || 'Нет данных';
+
+  document.getElementById('overdue').innerHTML = d.overdue.length
+    ? d.overdue.slice(0,5).map(renderRow).join('')
+    : '<div class="text-sm text-slate-500 py-2">Просроченных нет 👍</div>';
+
+  document.getElementById('high-priority').innerHTML = d.high_priority.length
+    ? d.high_priority.slice(0,5).map(renderRow).join('')
+    : '<div class="text-sm text-slate-500 py-2">Срочных нет</div>';
+
+  document.getElementById('habits').innerHTML = d.habits.length
+    ? d.habits.map(h => `<div class="card-grouped p-4 flex items-center justify-between">
+        <div class="min-w-0">
+          <div class="text-[14px] font-semibold text-slate-900 truncate">${escapeHtml(h.name)}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Лучший: ${h.best_streak}</div>
+        </div>
+        <div class="text-[13px] font-bold ${h.current_streak>0?'text-orange-500':'text-slate-400'}">${h.current_streak>0?'🔥 '+h.current_streak:'❄️ 0'}</div>
+      </div>`).join('')
+    : '<div class="col-span-3 text-sm text-slate-500 py-2 text-center">Привычек пока нет</div>';
+}
+
+loadDashboard();
+</script>
+{% endblock %}

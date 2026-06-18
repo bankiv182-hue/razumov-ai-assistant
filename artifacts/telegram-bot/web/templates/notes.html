@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Заметки · AI Assistant{% endblock %}
+{% block content %}
+<div class="mb-7">
+  <h1 class="text-3xl font-bold text-slate-900 tracking-tight">📝 Заметки</h1>
+  <p class="text-slate-500 mt-1.5">Свободный текст → AI структурирует и индексирует для поиска</p>
+</div>
+
+<div class="card p-5 mb-5">
+  <h2 class="text-lg font-semibold mb-3">Новая заметка</h2>
+  <textarea id="newNote" class="input mb-3" rows="4" placeholder="Запишите мысль, обсуждение, идею... AI разложит её на суть, ключевые пункты и действия."></textarea>
+  <div class="flex justify-end gap-2">
+    <button id="saveBtn" class="btn btn-primary">Сохранить</button>
+  </div>
+</div>
+
+<div class="card p-5 mb-5">
+  <h2 class="text-lg font-semibold mb-3">🔍 Поиск по смыслу</h2>
+  <div class="flex gap-2">
+    <input id="searchQ" class="input flex-1" placeholder="Например: что мы решили про переезд офиса?"/>
+    <button id="searchBtn" class="btn btn-ghost">Искать</button>
+    <button id="clearSearchBtn" class="btn btn-ghost" style="display:none">×</button>
+  </div>
+</div>
+
+<div class="flex items-center justify-between mb-3">
+  <h2 class="text-lg font-semibold">Все заметки</h2>
+  <div class="flex gap-2 text-[13px]">
+    <label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" id="filterActions"> только с действиями</label>
+    <label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" id="filterImportant"> важные</label>
+  </div>
+</div>
+
+<div id="notesList" class="space-y-3">
+  <div class="skeleton h-24"></div>
+  <div class="skeleton h-24"></div>
+</div>
+
+<script>
+const list = document.getElementById('notesList');
+const searchQ = document.getElementById('searchQ');
+
+function escapeHtml(s){return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function renderNote(n){
+  const tags = (n.tags || []).map(t => `<span class="badge badge-done">#${escapeHtml(t)}</span>`).join(' ');
+  const kp = (n.key_points || []).map(p => `<li>${escapeHtml(p)}</li>`).join('');
+  const ai = (n.action_items || []).map(a => `<li>☐ ${escapeHtml(a)}</li>`).join('');
+  const score = n._score !== undefined ? `<span class="text-[11px] text-slate-400">match ${n._score}</span>` : '';
+  return `
+    <div class="card p-4">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span class="badge ${n.is_important ? 'badge-urgent' : 'badge-done'}">#${n.id}</span>
+          ${n.has_action_items ? '<span class="badge badge-high">⚡ действия</span>' : ''}
+          ${score}
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[12px] text-slate-400">${new Date(n.created_at).toLocaleString('ru-RU')}</span>
+          <button class="btn-sm btn btn-danger" onclick="del(${n.id})">×</button>
+        </div>
+      </div>
+      ${n.summary ? `<div class="font-semibold text-slate-900 mb-2">${escapeHtml(n.summary)}</div>` : ''}
+      ${kp ? `<div class="text-[13px] text-slate-700 mb-2"><b>Ключевое:</b><ul class="list-disc pl-5 mt-1 space-y-0.5">${kp}</ul></div>` : ''}
+      ${ai ? `<div class="text-[13px] text-slate-700 mb-2"><b>Действия:</b><ul class="pl-5 mt-1 space-y-0.5">${ai}</ul></div>` : ''}
+      <details class="text-[13px] text-slate-600"><summary class="cursor-pointer text-slate-500">оригинал</summary><div class="mt-2 whitespace-pre-wrap">${escapeHtml(n.raw_text)}</div></details>
+      <div class="mt-2">${tags}</div>
+    </div>`;
+}
+
+async function load(){
+  list.innerHTML = '<div class="skeleton h-24"></div>';
+  const params = new URLSearchParams();
+  if (document.getElementById('filterActions').checked) params.set('only_action_items','true');
+  if (document.getElementById('filterImportant').checked) params.set('only_important','true');
+  const res = await fetch('/api/notes?' + params.toString());
+  const data = await res.json();
+  if (!data.length){ list.innerHTML = '<div class="card p-6 text-center text-slate-500">Заметок ещё нет. Создайте первую выше.</div>'; return; }
+  list.innerHTML = data.map(renderNote).join('');
+}
+
+async function search(){
+  const q = searchQ.value.trim();
+  if (!q){ load(); return; }
+  list.innerHTML = '<div class="skeleton h-24"></div>';
+  const res = await fetch('/api/notes/search?q=' + encodeURIComponent(q));
+  const data = await res.json();
+  document.getElementById('clearSearchBtn').style.display = '';
+  if (!data.length){ list.innerHTML = '<div class="card p-6 text-center text-slate-500">Ничего не найдено по «'+escapeHtml(q)+'»</div>'; return; }
+  list.innerHTML = data.map(renderNote).join('');
+}
+
+async function save(){
+  const raw = document.getElementById('newNote').value.trim();
+  if (!raw) return;
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.textContent = 'Проверяю орфографию...';
+  let text = raw;
+  try {
+    const out = await window.aiProofread({ text: raw });
+    if (out && typeof out.text === 'string') text = out.text;
+    btn.textContent = 'AI обрабатывает...';
+    const res = await fetch('/api/notes', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text}) });
+    if (!res.ok) { const err = await res.json().catch(()=>({})); alert('Ошибка: ' + (err.detail || res.status)); }
+    else { document.getElementById('newNote').value = ''; load(); }
+  } finally { btn.disabled = false; btn.textContent = 'Сохранить'; }
+}
+
+async function del(id){
+  if (!confirm('Удалить заметку?')) return;
+  await fetch('/api/notes/' + id, { method:'DELETE' });
+  load();
+}
+
+document.getElementById('saveBtn').addEventListener('click', save);
+document.getElementById('searchBtn').addEventListener('click', search);
+document.getElementById('clearSearchBtn').addEventListener('click', () => { searchQ.value=''; document.getElementById('clearSearchBtn').style.display='none'; load(); });
+searchQ.addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+document.getElementById('filterActions').addEventListener('change', load);
+document.getElementById('filterImportant').addEventListener('change', load);
+load();
+</script>
+{% endblock %}

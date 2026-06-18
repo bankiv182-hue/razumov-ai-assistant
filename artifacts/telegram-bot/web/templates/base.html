@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}AI Assistant{% endblock %}</title>
+  <script>
+    window.BASE_PATH = "{{ bp or '' }}";
+    (function () {
+      var bp = window.BASE_PATH || "";
+      // Read CSRF token from cookie (set by CSRFMiddleware) and attach to all
+      // unsafe fetch requests automatically.
+      function getCookie(name) {
+        var m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]+)"));
+        return m ? decodeURIComponent(m[1]) : null;
+      }
+      var UNSAFE = { POST: 1, PUT: 1, PATCH: 1, DELETE: 1 };
+      var orig = window.fetch;
+      window.fetch = function (input, init) {
+        init = init || {};
+        try {
+          if (typeof input === "string" && bp && input.charAt(0) === "/" && input.charAt(1) !== "/" && input.indexOf(bp + "/") !== 0) {
+            input = bp + input;
+          } else if (input && typeof input === "object" && typeof input.url === "string" && bp) {
+            var u = input.url;
+            if (u.charAt(0) === "/" && u.charAt(1) !== "/" && u.indexOf(bp + "/") !== 0) {
+              input = new Request(bp + u, input);
+            }
+          }
+          var method = (init.method || (input && input.method) || "GET").toUpperCase();
+          if (UNSAFE[method]) {
+            var token = getCookie("csrf_token");
+            if (token) {
+              init.headers = new Headers(init.headers || (input && input.headers) || {});
+              if (!init.headers.has("X-CSRF-Token")) {
+                init.headers.set("X-CSRF-Token", token);
+              }
+            }
+            // Same-origin cookies need to be sent for CSRF cookie pairing
+            if (!init.credentials) init.credentials = "same-origin";
+          }
+        } catch (e) {}
+        return orig.call(this, input, init);
+      };
+    })();
+  </script>
+  <script>
+    /* Early theme bootstrap — runs before paint to prevent FOUC.
+       Stored values: "light" | "dark" | "system" (default).
+       Resolves to data-theme="dark" or data-theme="light" on <html>. */
+    (function () {
+      try {
+        var pref = localStorage.getItem("theme") || "system";
+        var mql = window.matchMedia("(prefers-color-scheme: dark)");
+        var resolved = pref === "system" ? (mql.matches ? "dark" : "light") : pref;
+        document.documentElement.setAttribute("data-theme", resolved);
+        document.documentElement.setAttribute("data-theme-pref", pref);
+        if (pref === "system" && mql.addEventListener) {
+          mql.addEventListener("change", function (e) {
+            if ((localStorage.getItem("theme") || "system") === "system") {
+              document.documentElement.setAttribute("data-theme", e.matches ? "dark" : "light");
+            }
+          });
+        }
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    /* Tell Tailwind to honor [data-theme="dark"] in addition to its dark: utilities. */
+    if (window.tailwind) tailwind.config = { darkMode: ['class', '[data-theme="dark"]'] };
+  </script>
+  <script>
+    /* ── AI proofread modal ──────────────────────────────────────────────
+       Usage:  const result = await window.aiProofread({ title, description });
+       result === null → user dismissed (caller should NOT save)
+       result === { title, description, … }  → use these as the final values.
+       Single-field shortcut:
+         const text = await window.aiProofreadText("…");  // returns string
+    */
+    (function () {
+      const FIELD_LABELS = {
+        title: "Заголовок", description: "Описание",
+        content: "Содержание", text: "Текст", name: "Название",
+      };
+      function esc(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+      async function callApi(fields) {
+        try {
+          const res = await fetch("/api/ai/proofread", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ fields }),
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return await res.json();
+        } catch (e) {
+          // Fail open — caller saves originals as if nothing changed.
+          const out = { fields: {}, any_changed: false };
+          for (const [k, v] of Object.entries(fields)) {
+            out.fields[k] = { original: v, corrected: v, changed: false };
+          }
+          return out;
+        }
+      }
+      function showModal(diffFields) {
+        return new Promise((resolve) => {
+          const root = document.createElement("div");
+          root.className = "fixed inset-0 z-[1000] flex items-center justify-center modal-backdrop";
+          const rows = Object.entries(diffFields)
+            .filter(([, v]) => v.changed)
+            .map(([k, v]) => `
+              <div class="mb-3">
+                <div class="section-label mb-1">${esc(FIELD_LABELS[k] || k)}</div>
+                <div class="text-[14px] text-slate-500 italic mb-1">Было: ${esc(v.original)}</div>
+                <div class="text-[15px] text-slate-900 font-medium">Станет: ${esc(v.corrected)}</div>
+              </div>`).join("");
+          root.innerHTML = `
+            <div class="card modal-card max-w-lg w-[92%] p-6">
+              <div class="text-[17px] font-semibold mb-1">Сохранить с исправлениями?</div>
+              <div class="text-[13px] text-slate-500 mb-4">
+                AI нашёл опечатки. Если откажетесь — сохраню оригинал.
+              </div>
+              <div class="max-h-[50vh] overflow-y-auto pr-1">${rows}</div>
+              <div class="flex gap-2 mt-5">
+                <button type="button" data-act="orig" class="btn btn-ghost flex-1">Нет, оригинал</button>
+                <button type="button" data-act="fix" class="btn btn-primary flex-1">Да, сохранить</button>
+              </div>
+            </div>`;
+          document.body.appendChild(root);
+          const cleanup = (val) => { root.remove(); resolve(val); };
+          root.addEventListener("click", (ev) => {
+            const t = ev.target.closest("[data-act]");
+            if (!t) return;
+            cleanup(t.getAttribute("data-act"));
+          });
+        });
+      }
+      window.aiProofread = async function (fields) {
+        if (!fields || typeof fields !== "object") return fields;
+        const trimmed = {};
+        for (const [k, v] of Object.entries(fields)) trimmed[k] = String(v == null ? "" : v);
+        const data = await callApi(trimmed);
+        if (!data.any_changed) {
+          const out = {};
+          for (const [k, v] of Object.entries(data.fields || trimmed))
+            out[k] = (v && v.original != null) ? v.original : trimmed[k];
+          return out;
+        }
+        const choice = await showModal(data.fields);
+        const out = {};
+        for (const [k, info] of Object.entries(data.fields)) {
+          out[k] = (choice === "fix" && info.changed) ? info.corrected : info.original;
+        }
+        // Preserve any keys not returned by the server.
+        for (const [k, v] of Object.entries(trimmed))
+          if (!(k in out)) out[k] = v;
+        return out;
+      };
+      window.aiProofreadText = async function (text) {
+        const r = await window.aiProofread({ text });
+        return r ? r.text : text;
+      };
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ─── Design tokens ────────────────────────────────────────────────────
+       Liquid-Glass-inspired premium control center. Light is the default;
+       [data-theme="dark"] flips the same tokens. The script at the bottom
+       resolves "system" by writing data-theme="dark" when prefers-color-
+       scheme matches. All component CSS below references tokens only — no
+       hardcoded colors except the brand accents. */
+    :root {
+      /* Brand accents (kept identical across themes for consistency) */
+      --accent:       #0A84FF;
+      --accent-soft:  rgba(10,132,255,0.14);
+      --accent-deep:  #0066D6;
+      --indigo:       #5E5CE6;
+      --purple:       #AF52DE;
+      --pink:         #FF375F;
+      --success:      #30D158;
+      --success-soft: rgba(48,209,88,0.14);
+      --warning:      #FF9F0A;
+      --warning-soft: rgba(255,159,10,0.14);
+      --danger:       #FF453A;
+      --danger-soft:  rgba(255,69,58,0.13);
+
+      /* Surfaces & text — LIGHT */
+      --bg-primary:           #F4F5F8;
+      --bg-secondary:         #ECEEF2;
+      --surface:              #FFFFFF;
+      --surface-2:            #F7F8FB;
+      --surface-glass:        rgba(255,255,255,0.72);
+      --surface-glass-strong: rgba(255,255,255,0.86);
+      --surface-glass-low:    rgba(255,255,255,0.55);
+      --border-subtle:        rgba(60,60,67,0.10);
+      --border-strong:        rgba(60,60,67,0.18);
+      --text-primary:         #11131A;
+      --text-secondary:       #4B4F58;
+      --text-muted:           #8A8E99;
+      --fill:                 rgba(120,120,128,0.10);
+      --fill-2:               rgba(120,120,128,0.16);
+      --highlight-inset:      rgba(255,255,255,0.7);
+
+      /* Backdrop tints (radial gradients painted on body) */
+      --tint-1: rgba(10,132,255,0.08);
+      --tint-2: rgba(175,82,222,0.07);
+      --tint-3: rgba(48,209,88,0.06);
+
+      /* Geometry & motion */
+      --radius-card:    22px;
+      --radius-card-lg: 28px;
+      --radius-button:  14px;
+      --radius-pill:    9999px;
+      --radius-modal:   28px;
+      --shadow-soft:    0 1px 2px rgba(15,17,26,0.04), 0 12px 32px rgba(15,17,26,0.06);
+      --shadow-lift:    0 1px 2px rgba(15,17,26,0.05), 0 18px 48px rgba(15,17,26,0.10);
+      --shadow-glow:    0 6px 22px rgba(10,132,255,0.28);
+      --blur-glass:     saturate(180%) blur(24px);
+      --blur-nav:       saturate(180%) blur(28px);
+      --ease:           cubic-bezier(.4,0,.2,1);
+
+      /* Legacy aliases (existing templates use these directly) */
+      --ios-blue:               var(--accent);
+      --ios-indigo:             var(--indigo);
+      --ios-purple:             var(--purple);
+      --ios-pink:               var(--pink);
+      --ios-red:                var(--danger);
+      --ios-orange:             var(--warning);
+      --ios-yellow:             #FFD60A;
+      --ios-green:              var(--success);
+      --ios-mint:               #66D4CF;
+      --ios-teal:               #40C8E0;
+      --ios-cyan:               #64D2FF;
+      --ios-bg:                 var(--bg-primary);
+      --ios-bg2:                var(--bg-secondary);
+      --ios-grouped-bg:         var(--bg-primary);
+      --ios-card:               var(--surface-glass);
+      --ios-card-solid:         var(--surface);
+      --ios-label:              var(--text-primary);
+      --ios-label-secondary:    var(--text-secondary);
+      --ios-label-tertiary:     var(--text-muted);
+      --ios-label-quaternary:   rgba(60,60,67,0.18);
+      --ios-separator:          var(--border-subtle);
+      --ios-fill:               var(--fill);
+      --ios-fill-2:             var(--fill-2);
+    }
+
+    [data-theme="dark"] {
+      --bg-primary:           #0B0C10;
+      --bg-secondary:         #111319;
+      --surface:              #1C1E26;
+      --surface-2:            #232531;
+      --surface-glass:        rgba(28,30,38,0.66);
+      --surface-glass-strong: rgba(28,30,38,0.84);
+      --surface-glass-low:    rgba(28,30,38,0.48);
+      --border-subtle:        rgba(255,255,255,0.08);
+      --border-strong:        rgba(255,255,255,0.14);
+      --text-primary:         #F2F3F7;
+      --text-secondary:       #B7BBC6;
+      --text-muted:           #7C808C;
+      --fill:                 rgba(255,255,255,0.06);
+      --fill-2:               rgba(255,255,255,0.10);
+      --highlight-inset:      rgba(255,255,255,0.06);
+      --tint-1:               rgba(10,132,255,0.18);
+      --tint-2:               rgba(94,92,230,0.14);
+      --tint-3:               rgba(48,209,88,0.07);
+      --shadow-soft:          0 1px 0 rgba(255,255,255,0.04) inset, 0 12px 32px rgba(0,0,0,0.45);
+      --shadow-lift:          0 1px 0 rgba(255,255,255,0.05) inset, 0 22px 60px rgba(0,0,0,0.55);
+      --ios-label-quaternary: rgba(255,255,255,0.18);
+    }
+
+    * { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    html, body { height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+      color: var(--text-primary);
+      background:
+        radial-gradient(1200px 600px at -10% -10%, var(--tint-1), transparent 60%),
+        radial-gradient(1000px 600px at 120% 10%, var(--tint-2), transparent 60%),
+        radial-gradient(900px 700px at 50% 120%, var(--tint-3), transparent 60%),
+        var(--bg-primary);
+      background-attachment: fixed;
+      letter-spacing: -0.011em;
+    }
+
+    /* ─── Glass utilities ───────────────────────────────────────────────── */
+    .glass-panel, .glass {
+      background: var(--surface-glass);
+      backdrop-filter: var(--blur-glass);
+      -webkit-backdrop-filter: var(--blur-glass);
+      border: 0.5px solid var(--border-subtle);
+      box-shadow: 0 1px 0 var(--highlight-inset) inset, var(--shadow-soft);
+      border-radius: var(--radius-card);
+    }
+    .glass-card {
+      background: var(--surface-glass-strong);
+      backdrop-filter: var(--blur-glass);
+      -webkit-backdrop-filter: var(--blur-glass);
+      border: 0.5px solid var(--border-subtle);
+      box-shadow: 0 1px 0 var(--highlight-inset) inset, var(--shadow-soft);
+      border-radius: var(--radius-card);
+    }
+    .glass-nav {
+      background: var(--surface-glass-low);
+      backdrop-filter: var(--blur-nav);
+      -webkit-backdrop-filter: var(--blur-nav);
+      border-right: 0.5px solid var(--border-subtle);
+    }
+
+    /* ─── Card (existing class — keeps every template working) ──────────── */
+    .card {
+      background: var(--surface-glass-strong);
+      backdrop-filter: var(--blur-glass);
+      -webkit-backdrop-filter: var(--blur-glass);
+      border-radius: var(--radius-card);
+      border: 0.5px solid var(--border-subtle);
+      box-shadow: 0 1px 0 var(--highlight-inset) inset, var(--shadow-soft);
+      color: var(--text-primary);
+      transition: transform .2s var(--ease), box-shadow .2s var(--ease);
+    }
+    .card.is-hoverable:hover { transform: translateY(-1px); box-shadow: var(--shadow-lift); }
+    .card-grouped {
+      background: var(--surface-2);
+      border-radius: 14px;
+      border: 0.5px solid var(--border-subtle);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .soft-card {
+      background: var(--surface-2);
+      border: 0.5px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      padding: 18px;
+    }
+
+    /* ─── Sidebar ───────────────────────────────────────────────────────── */
+    .sidebar {
+      background: var(--surface-glass-low);
+      backdrop-filter: var(--blur-nav);
+      -webkit-backdrop-filter: var(--blur-nav);
+      border-right: 0.5px solid var(--border-subtle);
+    }
+    .nav-item {
+      display:flex; align-items:center; gap:12px;
+      padding:10px 12px; border-radius:12px;
+      color: var(--text-secondary);
+      font-weight:500; font-size:14.5px;
+      transition: all .2s var(--ease);
+    }
+    .nav-item:hover { background: var(--fill); color: var(--text-primary); }
+    .nav-item.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      box-shadow: 0 1px 0 var(--highlight-inset) inset;
+    }
+    .nav-item.active:hover { background: var(--accent-soft); color: var(--accent); }
+    .nav-item .icon-wrap {
+      width:28px; height:28px; border-radius:8px;
+      display:flex; align-items:center; justify-content:center;
+      background: var(--fill); color: var(--text-secondary);
+      transition: all .2s var(--ease);
+    }
+    .nav-item.active .icon-wrap {
+      background: rgba(10,132,255,0.18);
+      color: var(--accent);
+    }
+
+    /* ─── Badges ───────────────────────────────────────────────────────── */
+    .badge {
+      display:inline-flex; align-items:center; gap:4px;
+      padding:3px 10px; border-radius: var(--radius-pill);
+      font-size:11px; font-weight:600; letter-spacing:-.01em;
+      border: 0.5px solid transparent;
+    }
+    .badge-urgent { background: var(--danger-soft);  color: var(--danger); }
+    .badge-high   { background: var(--warning-soft); color: var(--warning); }
+    .badge-medium { background: rgba(255,214,10,0.18); color: #B68A00; }
+    .badge-low    { background: var(--success-soft); color: var(--success); }
+    .badge-done   { background: var(--accent-soft);  color: var(--accent); }
+    [data-theme="dark"] .badge-medium { color: #FFD566; }
+
+    /* Risk badges — calm, never shouty */
+    .risk-badge { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius: var(--radius-pill); font-size:11.5px; font-weight:600; }
+    .risk-low    { background: var(--fill);          color: var(--text-secondary); }
+    .risk-medium { background: var(--warning-soft);  color: var(--warning); }
+    .risk-high   { background: var(--danger-soft);   color: var(--danger); }
+
+    /* ─── Buttons ───────────────────────────────────────────────────────── */
+    .btn {
+      display:inline-flex; align-items:center; justify-content:center; gap:6px;
+      padding:10px 16px; border-radius: var(--radius-button);
+      font-weight:600; font-size:14.5px; letter-spacing:-.01em;
+      transition: transform .15s var(--ease), background .15s var(--ease), box-shadow .15s var(--ease), color .15s var(--ease);
+      border: 0.5px solid transparent;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-primary {
+      background: linear-gradient(180deg, var(--accent) 0%, var(--accent-deep) 100%);
+      color:#fff; box-shadow: var(--shadow-glow);
+      border-color: rgba(255,255,255,0.15);
+    }
+    .btn-primary:hover { filter: brightness(1.05); }
+    .btn-ghost {
+      background: var(--fill); color: var(--text-primary);
+      border-color: var(--border-subtle);
+    }
+    .btn-ghost:hover { background: var(--fill-2); }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); }
+    .btn-danger:hover { background: rgba(255,69,58,0.22); }
+    .btn-sm { padding:7px 12px; font-size:13px; border-radius:10px; }
+
+    /* Glass button (transparent over photos / hero panels) */
+    .glass-button {
+      background: var(--surface-glass-strong);
+      backdrop-filter: var(--blur-glass);
+      -webkit-backdrop-filter: var(--blur-glass);
+      border: 0.5px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    /* ─── Inputs ───────────────────────────────────────────────────────── */
+    .input, input.input, select.input, textarea.input {
+      width:100%; padding:11px 14px;
+      border:0.5px solid var(--border-strong);
+      border-radius: var(--radius-button); outline:none;
+      font-size:15px; font-family: inherit;
+      background: var(--surface);
+      color: var(--text-primary);
+      transition: border-color .15s var(--ease), box-shadow .15s var(--ease), background .15s var(--ease);
+    }
+    .input:focus, input.input:focus, select.input:focus, textarea.input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+    .input::placeholder { color: var(--text-muted); }
+
+    /* iOS toggle / checkbox */
+    .ios-check {
+      appearance:none; width:26px; height:26px; border-radius: var(--radius-pill);
+      border: 1.5px solid var(--ios-label-quaternary);
+      background: var(--surface); cursor:pointer; transition: all .2s var(--ease);
+      flex-shrink:0;
+    }
+    .ios-check:checked {
+      background: var(--success); border-color: var(--success);
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'/></svg>");
+      background-size: 16px; background-position: center; background-repeat: no-repeat;
+    }
+
+    /* Typography */
+    .section-label, .section-title, .metadata-text { letter-spacing:.04em; font-weight:600; text-transform:uppercase; }
+    .section-label { font-size:11.5px; color: var(--text-muted); }
+    .section-title { font-size:13px; color: var(--text-secondary); margin-bottom: 10px; }
+    .metadata-text { font-size:11px; color: var(--text-muted); text-transform:none; letter-spacing: 0; font-weight:500; }
+    .page-shell { max-width: 1200px; margin: 0 auto; }
+
+    /* Skeleton */
+    .skeleton { background: linear-gradient(90deg, var(--fill) 0%, var(--fill-2) 50%, var(--fill) 100%); background-size:200% 100%; animation: sk 1.4s linear infinite; border-radius:10px; }
+    @keyframes sk { 0% {background-position:200% 0;} 100% {background-position:-200% 0;} }
+
+    .ai-text { white-space: pre-wrap; line-height: 1.55; color: var(--text-secondary); font-size:15px; }
+
+    /* List separator inside cards */
+    .ios-row { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom: 0.5px solid var(--border-subtle); }
+    .ios-row:last-child { border-bottom:0; }
+
+    /* Stat tiles colors (kept) */
+    .tile-blue   { background: linear-gradient(135deg, #0A84FF 0%, #0066D6 100%); }
+    .tile-green  { background: linear-gradient(135deg, #30D158 0%, #1E9E3E 100%); }
+    .tile-orange { background: linear-gradient(135deg, #FF9F0A 0%, #FF6A00 100%); }
+    .tile-pink   { background: linear-gradient(135deg, #FF375F 0%, #FF2D55 100%); }
+    .tile-purple { background: linear-gradient(135deg, #AF52DE 0%, #5E5CE6 100%); }
+    .tile-mint   { background: linear-gradient(135deg, #66D4CF 0%, #40C8E0 100%); }
+
+    /* Modals */
+    .modal-backdrop { background: rgba(0,0,0,0.42); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+    .modal-card { border-radius: var(--radius-modal); background: var(--surface-glass-strong); backdrop-filter: var(--blur-glass); -webkit-backdrop-filter: var(--blur-glass); border: 0.5px solid var(--border-subtle); box-shadow: var(--shadow-lift); }
+
+    /* ── Tailwind slate overrides for dark mode (templates use slate-* a lot) */
+    [data-theme="dark"] .text-slate-900 { color: var(--text-primary) !important; }
+    [data-theme="dark"] .text-slate-800 { color: var(--text-primary) !important; }
+    [data-theme="dark"] .text-slate-700 { color: var(--text-primary) !important; }
+    [data-theme="dark"] .text-slate-600 { color: var(--text-secondary) !important; }
+    [data-theme="dark"] .text-slate-500 { color: var(--text-secondary) !important; }
+    [data-theme="dark"] .text-slate-400 { color: var(--text-muted) !important; }
+    [data-theme="dark"] .text-slate-300 { color: var(--text-muted) !important; }
+    [data-theme="dark"] .bg-slate-50  { background-color: var(--surface-2) !important; }
+    [data-theme="dark"] .bg-slate-100 { background-color: var(--fill) !important; }
+    [data-theme="dark"] .bg-slate-200 { background-color: var(--fill-2) !important; }
+    [data-theme="dark"] .border-slate-100,
+    [data-theme="dark"] .border-slate-200,
+    [data-theme="dark"] .border-slate-300 { border-color: var(--border-subtle) !important; }
+    [data-theme="dark"] code { background: var(--fill); color: var(--text-primary); padding: 1px 6px; border-radius: 6px; }
+
+    a { color: inherit; }
+
+    /* ── Tooltips (pure CSS, attribute-driven) ───────────────────────────── */
+    [data-tip] { position: relative; }
+    [data-tip]::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 100%; top: 50%;
+      transform: translate(8px, -50%) scale(.96);
+      transform-origin: left center;
+      background: rgba(28,28,30,0.94);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: -.005em;
+      padding: 7px 10px;
+      border-radius: 8px;
+      white-space: normal;
+      width: max-content;
+      max-width: 240px;
+      line-height: 1.35;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .15s ease, transform .15s ease;
+      z-index: 1000;
+    }
+    [data-tip]:hover::after,
+    [data-tip]:focus-visible::after {
+      opacity: 1;
+      transform: translate(8px, -50%) scale(1);
+    }
+    [data-tip-pos="top"]::after {
+      left: 50%; top: auto; bottom: calc(100% + 6px);
+      transform: translate(-50%, -4px) scale(.96);
+      transform-origin: bottom center;
+    }
+    [data-tip-pos="top"]:hover::after,
+    [data-tip-pos="top"]:focus-visible::after {
+      transform: translate(-50%, 0) scale(1);
+    }
+    [data-tip-pos="bottom"]::after {
+      left: 50%; top: calc(100% + 6px);
+      transform: translate(-50%, 4px) scale(.96);
+      transform-origin: top center;
+    }
+    [data-tip-pos="bottom"]:hover::after,
+    [data-tip-pos="bottom"]:focus-visible::after {
+      transform: translate(-50%, 0) scale(1);
+    }
+
+    /* Inline help icon (?) */
+    .help-dot {
+      display:inline-flex; align-items:center; justify-content:center;
+      width:18px; height:18px; border-radius:9999px;
+      background: var(--ios-fill); color: var(--ios-label-secondary);
+      font-size:11px; font-weight:700; line-height:1;
+      cursor: help; user-select:none;
+      transition: background .15s, color .15s;
+    }
+    .help-dot:hover { background: var(--ios-blue); color:#fff; }
+
+    /* Footer help bar inside main content */
+    .page-help-footer {
+      margin-top: 48px; padding: 18px 0 8px;
+      border-top: 0.5px solid var(--ios-separator);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; font-size: 13px; color: var(--ios-label-tertiary);
+    }
+    .page-help-footer a {
+      display:inline-flex; align-items:center; gap:6px;
+      color: var(--ios-blue); font-weight:600;
+    }
+    .page-help-footer a:hover { text-decoration: underline; }
+
+    /* ── Responsive: tablets and phones ──────────────────────────────────── */
+    /* Mobile top bar (hidden on lg+) */
+    .mobile-topbar {
+      position: sticky; top: 0; z-index: 25;
+      display: none;
+      align-items: center; gap: 12px;
+      padding: 10px 14px;
+      background: var(--surface-glass-strong);
+      backdrop-filter: var(--blur-nav);
+      -webkit-backdrop-filter: var(--blur-nav);
+      border-bottom: 0.5px solid var(--border-subtle);
+    }
+    .mobile-topbar .menu-btn {
+      width: 40px; height: 40px; border-radius: 10px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--fill); color: var(--text-primary);
+      border: none; cursor: pointer;
+    }
+    .mobile-topbar .menu-btn:active { background: var(--fill-2); }
+
+    /* ── Theme toggle (segmented) ───────────────────────────────────────── */
+    .theme-seg {
+      display: inline-flex; align-items: center; gap: 2px;
+      padding: 3px; border-radius: var(--radius-pill);
+      background: var(--fill);
+      border: 0.5px solid var(--border-subtle);
+    }
+    .theme-seg button {
+      width: 30px; height: 26px; border-radius: var(--radius-pill);
+      display:inline-flex; align-items:center; justify-content:center;
+      color: var(--text-muted); background: transparent;
+      transition: background .15s var(--ease), color .15s var(--ease);
+      cursor: pointer; border: 0;
+    }
+    .theme-seg button:hover { color: var(--text-primary); }
+    .theme-seg button[aria-pressed="true"] {
+      background: var(--surface);
+      color: var(--text-primary);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+    [data-theme="dark"] .theme-seg button[aria-pressed="true"] {
+      background: var(--surface-2);
+    }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: .001ms !important;
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+      }
+      .skeleton { animation: none !important; }
+    }
+
+    /* Focus ring (a11y) */
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+    .nav-item:focus-visible, .btn:focus-visible, .input:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--accent-soft); }
+    .sidebar-overlay {
+      display: none;
+      position: fixed; inset: 0; z-index: 35;
+      background: rgba(0,0,0,0.32);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+    }
+    .sidebar-overlay.open { display: block; }
+
+    @media (max-width: 1023.98px) {
+      .mobile-topbar { display: flex; }
+      .sidebar {
+        transform: translateX(-100%);
+        transition: transform .25s cubic-bezier(.4,0,.2,1);
+        z-index: 40;
+        width: 280px;
+        box-shadow: 0 12px 40px rgba(0,0,0,0.18);
+      }
+      .sidebar.open { transform: translateX(0); }
+      main.main-content {
+        margin-left: 0 !important;
+        padding: 16px !important;
+        padding-bottom: 64px !important;
+      }
+      /* Hide tooltips on touch — they don't make sense without hover */
+      [data-tip]::after { display: none !important; }
+    }
+
+    /* Phone-only typography & spacing tweaks */
+    @media (max-width: 640px) {
+      h1.text-\[34px\], .text-\[34px\] { font-size: 26px !important; line-height: 1.15 !important; }
+      .text-\[28px\] { font-size: 22px !important; }
+      .card { border-radius: 16px; }
+      .card.p-6 { padding: 18px !important; }
+      .card.p-5 { padding: 14px !important; }
+      .modal-card { border-radius: 18px; }
+      /* Make filter rows actually wrap on phones */
+      .input { font-size: 16px; } /* prevents iOS Safari zoom on focus */
+      .max-w-\[160px\], .max-w-\[180px\] { max-width: 100% !important; }
+      /* Page header rows: stack action buttons under titles when cramped */
+      .page-help-footer { flex-direction: column; align-items: flex-start; }
+    }
+
+    /* Long words/URLs shouldn't blow out narrow cards */
+    .card { word-wrap: break-word; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body class="min-h-screen">
+  {% if user %}
+  <!-- Mobile top bar (hidden on lg+) -->
+  <div class="mobile-topbar">
+    <button type="button" class="menu-btn" aria-label="Меню" onclick="window.__toggleSidebar(true)">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h16.5"/></svg>
+    </button>
+    <div class="flex items-center gap-2 flex-1 min-w-0">
+      <div class="w-8 h-8 rounded-xl flex items-center justify-center text-white font-bold text-sm flex-shrink-0" style="background: linear-gradient(135deg, #007AFF 0%, #5856D6 100%);">A</div>
+      <div class="font-semibold text-[15px] text-slate-900 truncate">{% block mobile_title %}{{ self.title() }}{% endblock %}</div>
+    </div>
+    <a href="{{ bp }}/logout" title="Выйти" class="text-slate-400 hover:text-red-500 transition p-2">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15M12 9l-3 3m0 0 3 3m-3-3h12.75"/></svg>
+    </a>
+  </div>
+  <div id="sidebar-overlay" class="sidebar-overlay" onclick="window.__toggleSidebar(false)"></div>
+  <div class="flex min-h-screen">
+    <!-- Sidebar -->
+    <aside id="app-sidebar" class="sidebar w-64 flex flex-col fixed h-screen z-30">
+      <div class="px-5 pt-6 pb-5">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold text-lg" style="background: linear-gradient(135deg, #007AFF 0%, #5856D6 100%); box-shadow: 0 6px 16px rgba(0,122,255,0.35);">A</div>
+          <div>
+            <div class="font-semibold text-[15px] text-slate-900">AI Assistant</div>
+            <div class="text-[11px] text-slate-500 -mt-0.5">Personal OS</div>
+          </div>
+        </div>
+      </div>
+      <nav class="flex-1 px-3 space-y-1.5 overflow-y-auto">
+        {% set nav = [
+          ((bp or '') ~ '/', 'Дашборд', 'Главная: фокус-задача, просрочки, привычки и AI-рекомендация на день.', 'M3 12.75 11.204 4.546a1.125 1.125 0 0 1 1.591 0L21 12.75M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75'),
+          (bp ~ '/tasks', 'Задачи', 'Список всех задач с приоритетами, дедлайнами и быстрым добавлением через AI.', 'M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'),
+          (bp ~ '/calendar', 'Календарь', 'Задачи на временной шкале по дням и неделям.', 'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0V11.25h18v7.5'),
+          (bp ~ '/habits', 'Привычки', 'Регулярные действия со счётчиком серий (streak) и прогрессом за 30 дней.', 'M3.75 13.5 9 18.75l11.25-13.5'),
+          (bp ~ '/analytics', 'Аналитика', 'Статистика выполнения за 14 дней, распределение по категориям и приоритетам.', 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125C16.5 3.504 17.004 3 17.625 3h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z'),
+          (bp ~ '/strategy', 'Стратегия', 'AI-стратегия на неделю и план на день, построенные по вашим задачам.', 'M3.75 13.5 9.75 18.75l11.25-13.5'),
+          (bp ~ '/inbox', 'Входящие', 'Письма и события из подключённых интеграций (Gmail, Yandex, Google Calendar).', 'M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75'),
+          (bp ~ '/review', 'На подтверждение', 'AI-предложения задач из писем и встреч — подтвердите или отклоните.', 'M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'),
+          (bp ~ '/senders', 'Отправители', 'Правила: важные отправители всегда в фокусе, игнорируемые скрываются.', 'M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z'),
+          (bp ~ '/calendar-insights', 'Инсайты', 'Сводка ближайших встреч на 14 дней с подготовительными задачами.', 'M3.75 3v11.25A2.25 2.25 0 0 0 6 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0 1 18 16.5h-2.25'),
+          (bp ~ '/notes', 'Заметки', 'Ваш «второй мозг»: AI структурирует текст и ищет по смыслу.', 'M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z'),
+          (bp ~ '/whatsapp', 'WhatsApp', 'Входящие WhatsApp Business, AI-предложения, важные и игнорируемые контакты.', 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z'),
+          (bp ~ '/integrations', 'Интеграции', 'Подключение Gmail, Yandex, Google Calendar и WhatsApp Business.', 'M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757'),
+          (bp ~ '/dossiers', 'Досье', 'Карточки людей и компаний: сводка, открытые вопросы, рекомендованное действие.', 'M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z'),
+          (bp ~ '/team', 'Команда', 'Участники рабочего пространства, приглашение ассистентов и роли.', 'M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z'),
+        ] %}
+        {% for href, label, hint, icon in nav %}
+        <a href="{{ href }}" class="nav-item {% if request.url.path == href %}active{% endif %}" data-tip="{{ hint }}" title="{{ hint }}" aria-label="{{ label }} — {{ hint }}">
+          <span class="icon-wrap">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="{{ icon }}"/></svg>
+          </span>
+          <span>{{ label }}</span>
+        </a>
+        {% endfor %}
+        <a href="{{ bp }}/help" class="nav-item {% if request.url.path == bp ~ "/help" %}active{% endif %}" data-tip="Полная инструкция по всем разделам и функциям дашборда.">
+          <span class="icon-wrap">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z"/></svg>
+          </span>
+          <span>Инструкция</span>
+        </a>
+      </nav>
+      <div class="px-3 pb-3 pt-3" style="border-top: 0.5px solid var(--border-subtle);">
+        <!-- Theme toggle -->
+        <div class="flex items-center justify-between px-2 mb-3">
+          <div class="text-[11px] uppercase tracking-wider font-semibold" style="color: var(--text-muted);">Тема</div>
+          <div class="theme-seg" role="group" aria-label="Тема оформления">
+            <button type="button" data-theme-set="light" aria-label="Светлая тема" title="Светлая">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1.5m0 15V21m8.485-8.485H21M3 12h.515M18.364 5.636l-.354.354M6.343 17.657l-.354.354M18.364 18.364l-.354-.354M6.343 6.343l-.354-.354M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z"/></svg>
+            </button>
+            <button type="button" data-theme-set="system" aria-label="Системная тема" title="Системная">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25"/></svg>
+            </button>
+            <button type="button" data-theme-set="dark" aria-label="Тёмная тема" title="Тёмная">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center gap-3 p-2 rounded-xl transition" style="background: var(--fill);">
+          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0" style="background: linear-gradient(135deg, var(--success), var(--ios-mint));">
+            {{ (user.first_name or 'U')[0]|upper }}
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold text-[13px] truncate" style="color: var(--text-primary);">{{ user.first_name or 'Пользователь' }}</div>
+            <div class="text-[11px] truncate" style="color: var(--text-muted);">ID: {{ user.telegram_id }}</div>
+          </div>
+          <a href="{{ bp }}/logout" title="Выйти" class="transition p-1" style="color: var(--text-muted);" onmouseover="this.style.color='var(--danger)'" onmouseout="this.style.color='var(--text-muted)'">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15M12 9l-3 3m0 0 3 3m-3-3h12.75"/></svg>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content flex-1 ml-64 p-8 pb-16 max-w-[1400px] w-full">
+      {% block content %}{% endblock %}
+
+      {% if request.url.path != bp ~ '/help' %}
+      <div class="page-help-footer">
+        <span>Не нашли нужное? Подсказки появляются при наведении на элементы.</span>
+        <a href="{{ bp }}/help" data-tip-pos="top" data-tip="Подробное руководство по всем разделам и кнопкам.">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z"/></svg>
+          Открыть полную инструкцию
+        </a>
+      </div>
+      {% endif %}
+    </main>
+  </div>
+  {% else %}
+  {% block public %}{% endblock %}
+  {% endif %}
+  <script>
+    // Mobile sidebar toggle. Closes on nav click and on Escape.
+    (function () {
+      var sb = document.getElementById('app-sidebar');
+      var ov = document.getElementById('sidebar-overlay');
+      if (!sb || !ov) return;
+      window.__toggleSidebar = function (open) {
+        var willOpen = open === undefined ? !sb.classList.contains('open') : !!open;
+        sb.classList.toggle('open', willOpen);
+        ov.classList.toggle('open', willOpen);
+        document.body.style.overflow = willOpen ? 'hidden' : '';
+      };
+      // Close after navigation tap (links inside sidebar)
+      sb.addEventListener('click', function (e) {
+        var a = e.target.closest('a[href]');
+        if (a) window.__toggleSidebar(false);
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') window.__toggleSidebar(false);
+      });
+      // Auto-close if viewport resizes back to desktop
+      window.addEventListener('resize', function () {
+        if (window.innerWidth >= 1024) window.__toggleSidebar(false);
+      });
+    })();
+
+    /* Theme toggle wiring (works with the early bootstrap script in <head>). */
+    (function () {
+      function applyPref(pref) {
+        try {
+          localStorage.setItem("theme", pref);
+          var resolved = pref === "system"
+            ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+            : pref;
+          document.documentElement.setAttribute("data-theme", resolved);
+          document.documentElement.setAttribute("data-theme-pref", pref);
+          syncButtons(pref);
+        } catch (e) {}
+      }
+      function syncButtons(pref) {
+        document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+          b.setAttribute("aria-pressed", b.getAttribute("data-theme-set") === pref ? "true" : "false");
+        });
+      }
+      document.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-theme-set]");
+        if (!btn) return;
+        e.preventDefault();
+        applyPref(btn.getAttribute("data-theme-set"));
+      });
+      // Initial paint of the segmented control
+      syncButtons(document.documentElement.getAttribute("data-theme-pref") || "system");
+    })();
+  </script>
+</body>
+</html>

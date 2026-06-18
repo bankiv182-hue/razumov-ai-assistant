@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Аналитика{% endblock %}
+{% block content %}
+<div class="mb-7">
+  <div class="section-label mb-1">Метрики</div>
+  <h1 class="text-[34px] font-bold tracking-tight text-slate-900">Аналитика</h1>
+</div>
+
+<div id="kpis" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6"></div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+  <div class="card p-6">
+    <div class="section-label mb-4">📈 Выполнено за 14 дней</div>
+    <canvas id="chart-timeline" height="160"></canvas>
+  </div>
+  <div class="card p-6">
+    <div class="section-label mb-4">📂 По категориям</div>
+    <canvas id="chart-categories" height="160"></canvas>
+  </div>
+  <div class="card p-6">
+    <div class="section-label mb-4">🎯 По приоритету</div>
+    <canvas id="chart-priority" height="160"></canvas>
+  </div>
+  <div class="card p-6">
+    <div class="section-label mb-4">📊 Общий прогресс</div>
+    <canvas id="chart-progress" height="160"></canvas>
+  </div>
+</div>
+
+<script>
+const PRIO_LABEL = {urgent:'Срочный', high:'Важный', medium:'Средний', low:'Низкий'};
+const IOS_PALETTE = ['#007AFF','#34C759','#FF9500','#FF2D55','#5856D6','#AF52DE','#00C7BE','#FFCC00'];
+
+Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif";
+Chart.defaults.font.size = 12;
+Chart.defaults.color = '#3C3C43';
+Chart.defaults.borderColor = 'rgba(60,60,67,0.12)';
+
+async function load() {
+  const res = await fetch('/api/analytics');
+  const d = await res.json();
+
+  document.getElementById('kpis').innerHTML = `
+    ${kpi('Всего', d.total, 'tile-blue')}
+    ${kpi('Выполнено', d.done, 'tile-green')}
+    ${kpi('Просрочено', d.overdue, 'tile-pink')}
+    ${kpi('% завершения', d.completion_rate + '%', 'tile-purple')}
+  `;
+
+  new Chart(document.getElementById('chart-timeline'), {
+    type:'bar',
+    data:{ labels:d.timeline_14d.map(x=>x.date), datasets:[{data:d.timeline_14d.map(x=>x.count), backgroundColor:'#007AFF', borderRadius:8, barThickness:14}] },
+    options:{ plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true, ticks:{precision:0}, grid:{color:'rgba(60,60,67,0.08)'}}, x:{grid:{display:false}}} }
+  });
+
+  const cats = Object.entries(d.by_category);
+  new Chart(document.getElementById('chart-categories'), {
+    type:'doughnut',
+    data:{ labels:cats.map(([k])=>k), datasets:[{data:cats.map(([,v])=>v), backgroundColor:IOS_PALETTE, borderWidth:0}] },
+    options:{ cutout:'65%', plugins:{legend:{position:'right', labels:{boxWidth:10, padding:12}}} }
+  });
+
+  const prios = Object.entries(d.by_priority);
+  const prioColors = {urgent:'#FF3B30', high:'#FF9500', medium:'#FFCC00', low:'#34C759'};
+  new Chart(document.getElementById('chart-priority'), {
+    type:'bar',
+    data:{ labels:prios.map(([k])=>PRIO_LABEL[k]||k), datasets:[{data:prios.map(([,v])=>v), backgroundColor:prios.map(([k])=>prioColors[k]||'#8E8E93'), borderRadius:8, barThickness:24}] },
+    options:{ indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{beginAtZero:true, ticks:{precision:0}, grid:{color:'rgba(60,60,67,0.08)'}}, y:{grid:{display:false}}} }
+  });
+
+  new Chart(document.getElementById('chart-progress'), {
+    type:'doughnut',
+    data:{ labels:['Выполнено','В работе','Просрочено'], datasets:[{data:[d.done, Math.max(0, d.pending - d.overdue), d.overdue], backgroundColor:['#34C759','#007AFF','#FF3B30'], borderWidth:0}] },
+    options:{ cutout:'65%', plugins:{legend:{position:'right', labels:{boxWidth:10, padding:12}}} }
+  });
+}
+
+function kpi(label, val, tileClass) {
+  return `<div class="card p-5 ${tileClass} text-white">
+    <div class="text-[12px] uppercase tracking-wider opacity-80 font-semibold">${label}</div>
+    <div class="text-3xl font-bold mt-2">${val}</div>
+  </div>`;
+}
+
+load();
+</script>
+{% endblock %}

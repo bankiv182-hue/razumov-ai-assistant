@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}На подтверждение · AI Assistant{% endblock %}
+{% block content %}
+<div class="mb-7">
+  <h1 class="text-3xl font-bold text-slate-900 tracking-tight">📋 На подтверждение</h1>
+  <p class="text-slate-500 mt-1.5">Что AI предлагает добавить в задачи</p>
+</div>
+<div id="list" class="space-y-4"><div class="text-slate-400 text-sm">Загрузка…</div></div>
+
+<script>
+const SRC = {gmail:'📧 Gmail', yandex:'📨 Yandex', google_calendar:'📅 Calendar'};
+async function load() {
+  const r = await fetch('/api/suggestions?status=needs_confirmation');
+  const items = await r.json();
+  const el = document.getElementById('list');
+  if (!items.length) { el.innerHTML = '<div class="ios-card p-8 text-center text-slate-400">✨ Всё подтверждено</div>'; return; }
+  el.innerHTML = items.map(i => `<div class="ios-card p-5">
+    <div class="flex items-start justify-between mb-3">
+      <div>
+        <div class="text-xs text-slate-500 mb-1">${SRC[i.source_badge]||''} · от <code>${i.sender_email||'—'}</code></div>
+        <div class="font-semibold text-lg text-slate-900">${i.title}</div>
+      </div>
+      <span class="pill bg-amber-100 text-amber-700">${(i.confidence*100|0)}% уверенности</span>
+    </div>
+    ${i.summary?`<div class="text-sm text-slate-700 mb-2">${i.summary}</div>`:''}
+    ${i.ai_reason?`<div class="text-xs italic text-slate-500 mb-3">💡 ${i.ai_reason}</div>`:''}
+    <div class="text-xs text-slate-500 mb-3">
+      Категория: <b>${i.payload.category||'—'}</b> · приоритет: <b>${i.payload.priority||'—'}</b>${i.payload.deadline?` · дедлайн: <b>${new Date(i.payload.deadline).toLocaleString('ru-RU')}</b>`:''}
+    </div>
+    <div class="flex gap-2 flex-wrap">
+      <button onclick="act(${i.id},'confirm')" class="pill bg-emerald-500 text-white">✅ Создать задачу</button>
+      <button onclick="act(${i.id},'reject')" class="pill bg-slate-200 text-slate-700">❌ Отклонить</button>
+      ${i.sender_email?`<button onclick="rule('${i.sender_email}','important')" class="pill bg-amber-100 text-amber-700">⭐ Важный отправитель</button>
+      <button onclick="rule('${i.sender_email}','ignored')" class="pill bg-rose-100 text-rose-700">🚫 В игнор</button>`:''}
+    </div>
+  </div>`).join('');
+}
+async function act(id, action) { await fetch(`/api/suggestions/${id}/${action}`, {method:'POST'}); load(); }
+async function rule(email, t) { await fetch('/api/senders', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sender_email:email, rule_type:t})}); }
+load();
+</script>
+{% endblock %}

@@ -1,0 +1,378 @@
+IMPORTANT: this is NOT a new project.
+This is an extension of an already working system.
+
+First inspect the current codebase, current database models, current Telegram bot flows, web dashboard, mobile-ready API, AI services, notes, second brain logic, existing integrations, and SQLite usage.
+
+Do NOT rebuild the app from scratch.
+Do NOT replace the database.
+Do NOT delete working code.
+Do NOT break existing bot, dashboard, API, analytics, habits, notes, second brain, integrations, or current flows.
+Preserve all current user data.
+
+Your task is to EXTEND the current project with WhatsApp Business integration across:
+
+1. backend/API
+2. Telegram bot workflows
+3. web dashboard
+4. mobile-ready app/backend endpoints
+
+The integration must use a realistic WhatsApp Business Platform architecture:
+
+* webhook-based message ingestion
+* business phone number based integration
+* Meta/WhatsApp Cloud API compatible flow
+* incoming messages analysis
+* AI suggestion workflow
+* no unsafe auto-creation of tasks from every message
+
+==================================================
+SECTION 1 — CORE REQUIREMENTS
+=============================
+
+You must preserve:
+
+* existing SQLite data
+* existing tasks
+* existing notes
+* habits
+* analytics
+* AI suggestions
+* sender/contact memory rules
+* second brain features
+* current Telegram bot
+* current dashboard
+* current mobile-ready API structure if present
+
+Do NOT:
+
+* reset DB
+* drop tables
+* rewrite all architecture
+* duplicate business logic unnecessarily
+
+==================================================
+SECTION 2 — WHATSAPP BUSINESS INTEGRATION MODEL
+===============================================
+
+Add WhatsApp Business integration using a webhook-based connector.
+
+Create a clean integration layer such as:
+
+* /services/whatsapp_business_connector.py
+* webhook endpoint(s) in API layer
+* message normalization layer
+* outbound messaging service if needed later
+
+Support:
+
+* webhook verification
+* inbound WhatsApp message ingestion
+* message status webhook handling
+* normalization into shared message structure
+
+Create or extend normalized message model with fields like:
+
+* source = "whatsapp_business"
+* external_id
+* workspace_id
+* user_id if applicable
+* sender_phone
+* sender_name if available
+* business_scoped_user_id if available
+* message_type
+* text_body
+* media_url or media metadata if present
+* received_at
+* raw_payload
+* visibility
+* created_at
+
+The system must be compatible with WhatsApp Business webhook payloads for incoming messages and message statuses.
+
+==================================================
+SECTION 3 — WEBHOOKS
+====================
+
+Add API routes for WhatsApp Business webhook handling.
+
+Required behavior:
+
+* GET verification endpoint for webhook challenge verification
+* POST endpoint for receiving incoming message events
+* POST processing for message status updates
+* safe parsing and logging
+* deduplication so the same webhook event is not processed multiple times
+
+Store raw webhook events safely if useful for audit/debugging.
+
+==================================================
+SECTION 4 — MESSAGE ANALYSIS WORKFLOW
+=====================================
+
+Every incoming WhatsApp Business message should go through the same AI intelligence pipeline style as email/messages/notes where applicable.
+
+Detect:
+
+* actionable messages
+* tasks
+* reminders
+* deadlines
+* follow-ups
+* urgent customer/client messages
+* low-value/noise messages
+* meeting-related preparation signals
+* note-worthy information for second brain memory
+
+IMPORTANT:
+Do NOT automatically create tasks from all WhatsApp messages.
+
+Use this workflow:
+
+1. incoming message is stored
+2. AI analyzes it
+3. if actionable, create AI suggestion
+4. user can confirm or reject
+5. only after confirmation a task/reminder/follow-up is created
+
+Statuses:
+
+* suggested_by_ai
+* needs_confirmation
+* created
+* rejected
+
+Reuse the existing AI suggestions system if already present.
+
+==================================================
+SECTION 5 — SENDER / CONTACT MEMORY
+===================================
+
+Integrate WhatsApp senders into the existing sender/contact memory logic.
+
+Support:
+
+* mark sender as important
+* mark sender as ignored
+* remove sender rule
+* list sender rules
+
+Behavior:
+
+* important WhatsApp sender -> immediate or high-priority notification
+* ignored WhatsApp sender -> suppress future non-critical notifications
+* sender rules must persist in DB
+* sender rules must be workspace-aware and permission-aware
+
+If there is already a sender_rules or contact memory model, extend it cleanly instead of duplicating.
+
+==================================================
+SECTION 6 — BOT INTEGRATION
+===========================
+
+Extend the existing Telegram bot so it can manage WhatsApp Business insights without breaking existing flows.
+
+Add or extend commands / actions such as:
+
+* /whatsapp_inbox
+* /whatsapp_review
+* /mark_whatsapp_important <phone>
+* /mark_whatsapp_ignore <phone>
+* /whatsapp_rules
+
+For each actionable WhatsApp-derived suggestion shown in the bot:
+
+* show source = WhatsApp Business
+* show sender name/phone
+* show message summary
+* show AI reason
+* show suggested action
+* buttons:
+
+  * Confirm
+  * Reject
+  * Mark Important
+  * Ignore Sender
+
+Bot should reuse shared services, not duplicate dashboard/backend logic.
+
+==================================================
+SECTION 7 — DASHBOARD INTEGRATION
+=================================
+
+Extend the current web dashboard without rebuilding it from scratch.
+
+Add WhatsApp Business sections/components such as:
+
+* WhatsApp Inbox
+* Needs Confirmation
+* Important WhatsApp Contacts
+* Ignored WhatsApp Contacts
+* Message Detail View
+* AI Suggestions from WhatsApp
+
+Suggested dashboard behavior:
+
+### WhatsApp Inbox
+
+* recent inbound messages
+* sender
+* time
+* status
+* AI summary
+* source badge
+
+### Needs Confirmation
+
+* WhatsApp messages that generated suggestions
+* confirm/reject actions
+
+### Important Contacts
+
+* list marked important contacts
+* latest messages from them
+* urgent indicator
+
+### Ignored Contacts
+
+* list ignored contacts
+* option to unignore
+
+### Detail View
+
+* raw message
+* structured AI summary
+* linked notes/tasks if any
+* second brain relations if available
+
+==================================================
+SECTION 8 — MOBILE-READY API / APP SUPPORT
+==========================================
+
+Extend the backend so the future Flutter mobile app can consume WhatsApp Business data cleanly.
+
+Add or extend endpoints such as:
+
+* GET /api/mobile/whatsapp/inbox
+* GET /api/mobile/whatsapp/review
+* GET /api/mobile/whatsapp/contacts/important
+* GET /api/mobile/whatsapp/contacts/ignored
+* POST /api/mobile/whatsapp/suggestions/{id}/confirm
+* POST /api/mobile/whatsapp/suggestions/{id}/reject
+* POST /api/mobile/whatsapp/contacts/important
+* POST /api/mobile/whatsapp/contacts/ignore
+* DELETE /api/mobile/whatsapp/contacts/rules/{id}
+* GET /api/mobile/whatsapp/message/{id}
+
+Responses must be clean JSON and reuse current auth/workspace/role logic.
+
+==================================================
+SECTION 9 — SECOND BRAIN INTEGRATION
+====================================
+
+WhatsApp Business messages must become part of the AI second brain.
+
+Requirements:
+
+* include WhatsApp messages in semantic/global search
+* link messages to notes/tasks/people/projects if possible
+* include relevant messages in person brief
+* include relevant messages in project brief
+* include urgent follow-ups in daily brief
+* preserve visibility and role-based access rules
+
+Do not leak private data across users or workspaces.
+
+==================================================
+SECTION 10 — DATABASE CHANGES
+=============================
+
+Extend database safely with additive changes only.
+
+Possible new tables or extensions:
+
+* whatsapp_messages
+* whatsapp_webhook_events
+* whatsapp_contact_rules (only if existing sender rules cannot be reused cleanly)
+* integration_accounts or integration_connections
+* message_links / entity_links if needed
+
+If an existing generic external_messages table already exists, reuse and extend it instead of making a parallel duplicate model.
+
+All schema changes must be backward-compatible.
+Do not destroy existing data.
+
+==================================================
+SECTION 11 — WORKSPACE / ROLE / VISIBILITY
+==========================================
+
+Respect existing multi-user/workspace/role-based architecture if already implemented.
+
+WhatsApp Business data must be:
+
+* scoped to the correct workspace
+* visible according to role permissions
+* optionally marked private/workspace/restricted via visibility rules
+
+Assistants/secretaries may see workspace-shared WhatsApp business messages if permissions allow.
+Private items must remain protected.
+
+==================================================
+SECTION 12 — NOTIFICATIONS
+==========================
+
+Integrate WhatsApp Business into the current smart notifications system.
+
+Rules:
+
+* important sender -> immediate notification
+* ignored sender -> suppress non-critical notifications
+* needs_confirmation suggestion -> moderate notification
+* urgent actionable customer/client message -> high-priority notification
+* avoid spam
+
+Reuse existing notification infrastructure if possible.
+
+==================================================
+SECTION 13 — IMPLEMENTATION STYLE
+=================================
+
+You must:
+
+* inspect before changing
+* make targeted changes only
+* reuse existing services and models
+* avoid duplicated business logic
+* keep modular architecture
+* preserve current flows
+* maintain backward compatibility
+
+==================================================
+SECTION 14 — OUTPUT REQUIRED
+============================
+
+After implementation, provide:
+
+1. files created
+2. files modified
+3. DB tables/columns added
+4. how old data was preserved
+5. how WhatsApp webhook verification works
+6. how incoming WhatsApp messages are processed
+7. how AI suggestion workflow works
+8. how bot supports WhatsApp review
+9. how dashboard supports WhatsApp sections
+10. which mobile endpoints were added
+11. how second brain uses WhatsApp data
+12. how to run and test the integration locally
+13. where to put configuration values like:
+
+* verify token
+* access token
+* phone number ID
+* webhook URL
+
+Final priority:
+
+1. do not break existing system
+2. do not lose data
+3. add WhatsApp Business cleanly across bot + dashboard + mobile-ready backend

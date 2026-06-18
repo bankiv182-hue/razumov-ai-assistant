@@ -1,0 +1,22 @@
+kind = "api"
+previewPath = "/dashboard/"
+title = "Razumov AI Assistant"
+version = "1.0.0"
+id = "3B4_FFSkEVBkAeYMFRJ2e"
+
+[[services]]
+localPort = 5000
+name = "Web Dashboard"
+paths = ["/dashboard/"]
+
+[services.development]
+run = "cd ../telegram-bot && python3.11 -m uvicorn web.app:app --host 0.0.0.0 --port 5000 --root-path /dashboard"
+
+[services.production.run]
+args = ["bash", "artifacts/telegram-bot/start_prod.sh"]
+
+[services.production.run.env]
+PORT = "5000"
+
+[services.production.health.startup]
+path = "/healthz"

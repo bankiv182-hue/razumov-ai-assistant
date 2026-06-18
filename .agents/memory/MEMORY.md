@@ -1,0 +1,3 @@
+- [Telegram bot runtime](telegram-bot-runtime.md) — bot has NO dev workflow; runs only in published deploy. Bot/handler/triage changes need Publish to verify live.
+- [Bot test isolation](bot-test-isolation.md) — pytest shares one in-memory SQLite across the whole run; use per-user deltas, avoid global counts and gather() concurrency.
+- [Idempotent callback task creation](idempotent-callback-claim.md) — create-then-atomic-claim (UPDATE...WHERE task_id IS NULL); delete loser on rowcount==0.

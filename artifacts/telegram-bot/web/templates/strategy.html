@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Стратегия недели{% endblock %}
+{% block content %}
+<div class="flex justify-between items-start mb-7">
+  <div>
+    <div class="section-label mb-1">AI стратег</div>
+    <h1 class="text-[34px] font-bold tracking-tight text-slate-900">Стратегия недели</h1>
+  </div>
+  <button onclick="load()" class="btn btn-ghost">🔄 Обновить</button>
+</div>
+
+<div class="card p-8 relative overflow-hidden">
+  <div class="absolute -right-20 -top-20 w-64 h-64 rounded-full opacity-20" style="background: radial-gradient(circle, var(--ios-purple), transparent 70%);"></div>
+  <div class="absolute -left-20 -bottom-20 w-64 h-64 rounded-full opacity-20" style="background: radial-gradient(circle, var(--ios-blue), transparent 70%);"></div>
+  <div class="relative">
+    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] font-semibold mb-5" style="background: linear-gradient(135deg, rgba(175,82,222,0.12), rgba(0,122,255,0.12)); color: var(--ios-indigo);">
+      ✨ Сгенерировано AI
+    </div>
+    <div id="strategy" class="ai-text text-[15px] leading-relaxed">Загружаем стратегию от AI...</div>
+  </div>
+</div>
+
+<script>
+async function load() {
+  document.getElementById('strategy').textContent = 'AI анализирует все ваши задачи...';
+  const res = await fetch('/api/strategy/current');
+  const d = await res.json();
+  document.getElementById('strategy').textContent = d.strategy;
+}
+load();
+</script>
+{% endblock %}

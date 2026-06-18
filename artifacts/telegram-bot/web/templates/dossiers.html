@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}Досье · AI Assistant{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl">
+  <div class="mb-6 flex items-end justify-between gap-4 flex-wrap">
+    <div>
+      <h1 class="text-3xl font-bold tracking-tight">Досье</h1>
+      <p class="text-slate-500 mt-1 text-[15px]">
+        Карточки людей и компаний: сводка отношений, открытые вопросы и рекомендованное действие.
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <input id="search" class="input w-64" type="search" placeholder="Поиск по имени или компании…" />
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <!-- List -->
+    <aside class="lg:col-span-4 card p-3">
+      <div class="section-label px-2 mb-2">Все досье</div>
+      <div id="list" class="space-y-1 max-h-[70vh] overflow-y-auto">
+        <div class="skeleton h-10 m-2"></div>
+        <div class="skeleton h-10 m-2"></div>
+        <div class="skeleton h-10 m-2"></div>
+      </div>
+    </aside>
+
+    <!-- Detail -->
+    <section class="lg:col-span-8">
+      <div id="detail" class="card p-6 min-h-[60vh]">
+        <div class="text-slate-500 text-sm">Выберите досье слева, чтобы увидеть сводку.</div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(s) {
+  return (s == null ? "" : String(s)).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]);
+}
+
+function nl2br(s) { return escapeHtml(s).replace(/\n/g, "<br>"); }
+
+const IMPORTANCE_LABEL = {
+  vip: "VIP", high: "Высокая", medium: "Средняя", low: "Низкая",
+};
+const MONITORING_LABEL = {
+  internal_only: "Только внутренние данные",
+  external_basic: "+ внешние сигналы (базово)",
+  external_deep:  "+ глубокий мониторинг",
+  none: "Не следим",
+};
+const STATUS_LABEL = { active: "Активно", paused: "На паузе", archived: "В архиве" };
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  if (!res.ok) {
+    let detail = "Ошибка";
+    try { const j = await res.json(); detail = j.detail || detail; } catch {}
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+let currentId = null;
+
+async function loadList() {
+  const list = $("list");
+  try {
+    const data = await api("/api/dossiers");
+    const items = data.items || [];
+    if (!items.length) {
+      list.innerHTML = `
+        <div class="p-4 text-sm text-slate-500">
+          Пока нет досье. В Telegram: <code>/dossier &lt;имя&gt;</code> создаёт карточку из ваших контактов.
+        </div>`;
+      return;
+    }
+    list.innerHTML = items.map(d => {
+      const title = d.person_name || d.company_name || "Без имени";
+      const sub = d.company_name && d.person_name ? d.company_name : (d.dossier_type || "");
+      return `
+        <button data-id="${d.id}"
+          class="js-pick w-full text-left rounded-xl px-3 py-2 hover:bg-slate-100 transition flex items-center gap-3">
+          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0"
+               style="background: linear-gradient(135deg, #007AFF, #5856D6);">
+            ${escapeHtml(title[0].toUpperCase())}
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold text-[14px] text-slate-900 truncate">${escapeHtml(title)}</div>
+            <div class="text-[12px] text-slate-500 truncate">
+              ${escapeHtml(sub)} · ${escapeHtml(IMPORTANCE_LABEL[d.importance_level] || d.importance_level)}
+              ${d.status !== "active" ? ` · ${escapeHtml(STATUS_LABEL[d.status] || d.status)}` : ""}
+            </div>
+          </div>
+        </button>`;
+    }).join("");
+    list.querySelectorAll(".js-pick").forEach(b => {
+      b.addEventListener("click", () => loadDetail(b.dataset.id));
+    });
+    if (!currentId && items.length) loadDetail(items[0].id);
+  } catch (e) {
+    list.innerHTML = `<div class="p-4 text-sm text-red-500">${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function renderDetail(b) {
+  const title = b.person_name || b.company_name || "Без имени";
+  const c = b.contact;
+  const events = b.events || [];
+  const lastSync = b.last_internal_refresh_at
+    ? new Date(b.last_internal_refresh_at).toLocaleString("ru-RU")
+    : "ещё не обновлялось";
+
+  const block = (label, value) => value
+    ? `<div class="mb-4">
+         <div class="section-label mb-1">${escapeHtml(label)}</div>
+         <div class="text-[14px] text-slate-700 leading-relaxed">${nl2br(value)}</div>
+       </div>` : "";
+
+  $("detail").innerHTML = `
+    <div class="flex items-start justify-between gap-4 mb-5">
+      <div>
+        <h2 class="text-2xl font-bold tracking-tight">${escapeHtml(title)}</h2>
+        <div class="text-[13px] text-slate-500 mt-1">
+          ${b.company_name && b.person_name ? escapeHtml(b.company_name) + " · " : ""}
+          ${escapeHtml(IMPORTANCE_LABEL[b.importance_level] || b.importance_level)} ·
+          ${escapeHtml(STATUS_LABEL[b.status] || b.status)} ·
+          ${escapeHtml(MONITORING_LABEL[b.monitoring_level] || b.monitoring_level)}
+        </div>
+        <div class="text-[12px] text-slate-400 mt-1">Последнее обновление: ${escapeHtml(lastSync)}</div>
+      </div>
+      <div class="flex gap-2 flex-shrink-0">
+        <button id="js-refresh" class="btn btn-primary btn-sm">🔄 Обновить</button>
+        <button id="js-archive" class="btn btn-ghost btn-sm">${b.status === "archived" ? "Из архива" : "В архив"}</button>
+      </div>
+    </div>
+
+    ${c ? `
+      <div class="card p-4 mb-5 bg-slate-50">
+        <div class="section-label mb-2">Контакт</div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-[13px] text-slate-700">
+          ${c.email ? `<div><span class="text-slate-400">Email:</span> ${escapeHtml(c.email)}</div>` : ""}
+          ${c.phone ? `<div><span class="text-slate-400">Телефон:</span> ${escapeHtml(c.phone)}</div>` : ""}
+          ${c.role  ? `<div><span class="text-slate-400">Роль:</span> ${escapeHtml(c.role)}</div>` : ""}
+          ${c.company ? `<div><span class="text-slate-400">Компания:</span> ${escapeHtml(c.company)}</div>` : ""}
+        </div>
+      </div>` : ""}
+
+    ${block("Резюме", b.executive_summary)}
+    ${block("Отношения", b.relationship_summary)}
+    ${block("Открытые вопросы", b.open_questions_summary)}
+    ${block("Последнее взаимодействие", b.last_interaction_summary)}
+    ${b.recommended_next_action ? `
+      <div class="card p-4 mb-4" style="background: rgba(0,122,255,0.06); border-color: rgba(0,122,255,0.2);">
+        <div class="section-label mb-1" style="color: var(--ios-blue);">Что сделать</div>
+        <div class="text-[14px] text-slate-800">${nl2br(b.recommended_next_action)}</div>
+      </div>` : ""}
+
+    <div class="mt-6">
+      <div class="section-label mb-2">События (${events.length})</div>
+      ${events.length ? `
+        <div class="space-y-2">
+          ${events.map(e => `
+            <div class="ios-row">
+              <div class="flex-1 min-w-0">
+                <div class="font-semibold text-[13px] text-slate-900 truncate">${escapeHtml(e.title || e.event_type)}</div>
+                <div class="text-[12px] text-slate-500 truncate">
+                  ${escapeHtml(e.source_type)} ·
+                  ${e.occurred_at ? escapeHtml(new Date(e.occurred_at).toLocaleString("ru-RU")) : ""}
+                  ${e.importance_score != null ? ` · важность ${e.importance_score}` : ""}
+                </div>
+                ${e.summary ? `<div class="text-[12px] text-slate-600 mt-1">${escapeHtml(e.summary)}</div>` : ""}
+              </div>
+            </div>`).join("")}
+        </div>` : `<div class="text-sm text-slate-500">Пока нет событий. Нажмите «Обновить», чтобы собрать их из входящих, задач и документов.</div>`}
+    </div>
+  `;
+
+  $("js-refresh").addEventListener("click", async () => {
+    const btn = $("js-refresh"); btn.disabled = true; btn.textContent = "Обновляю…";
+    try {
+      const r = await api(`/api/dossiers/${b.id}/refresh`, { method: "POST" });
+      renderDetail(r.brief);
+    } catch (e) { alert("Не удалось обновить: " + e.message); btn.disabled = false; btn.textContent = "🔄 Обновить"; }
+  });
+  $("js-archive").addEventListener("click", async () => {
+    const archiving = b.status !== "archived";
+    if (archiving && !confirm("Перенести досье в архив?")) return;
+    try {
+      await api(`/api/dossiers/${b.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(archiving ? { archive: true } : { monitoring_level: "internal_only" }),
+      });
+      await loadList();
+      await loadDetail(b.id);
+    } catch (e) { alert(e.message); }
+  });
+}
+
+async function loadDetail(id) {
+  currentId = id;
+  $("detail").innerHTML = '<div class="skeleton h-32"></div>';
+  try {
+    const b = await api(`/api/dossiers/${id}`);
+    renderDetail(b);
+  } catch (e) {
+    $("detail").innerHTML = `<div class="text-red-500 text-sm">${escapeHtml(e.message)}</div>`;
+  }
+}
+
+let searchTimer = null;
+$("search").addEventListener("input", (e) => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  searchTimer = setTimeout(async () => {
+    if (!q) { loadList(); return; }
+    try {
+      const d = await api(`/api/dossiers/search?q=${encodeURIComponent(q)}`);
+      currentId = null;
+      $("list").innerHTML = `
+        <button data-id="${d.id}" class="js-pick w-full text-left rounded-xl px-3 py-2 bg-slate-100">
+          <div class="font-semibold text-[14px]">${escapeHtml(d.person_name || d.company_name || "Без имени")}</div>
+          <div class="text-[12px] text-slate-500">${escapeHtml(d.company_name || "")}</div>
+        </button>`;
+      $("list").querySelector(".js-pick").addEventListener("click", () => loadDetail(d.id));
+      loadDetail(d.id);
+    } catch (err) {
+      $("list").innerHTML = `<div class="p-4 text-sm text-slate-500">Ничего не найдено по «${escapeHtml(q)}».</div>`;
+      $("detail").innerHTML = '<div class="text-slate-500 text-sm">Ничего не найдено.</div>';
+    }
+  }, 250);
+});
+
+loadList();
+</script>
+{% endblock %}
